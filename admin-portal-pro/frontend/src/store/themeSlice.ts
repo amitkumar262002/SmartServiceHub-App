@@ -1,0 +1,23 @@
+import { createSlice } from '@reduxjs/toolkit';
+
+interface ThemeState {
+    mode: 'light' | 'dark';
+}
+
+const initialState: ThemeState = {
+    mode: (localStorage.getItem('themeMode') as 'light' | 'dark') || 'dark',
+};
+
+const themeSlice = createSlice({
+    name: 'theme',
+    initialState,
+    reducers: {
+        toggleTheme: (state) => {
+            state.mode = state.mode === 'light' ? 'dark' : 'light';
+            localStorage.setItem('themeMode', state.mode);
+        },
+    },
+});
+
+export const { toggleTheme } = themeSlice.actions;
+export default themeSlice.reducer;

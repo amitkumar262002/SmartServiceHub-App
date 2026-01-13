@@ -1,0 +1,468 @@
+package com.smartservicehub.provider.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.GeoPoint
+import com.smartservicehub.data.models.*
+import com.smartservicehub.data.repository.*
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class ProviderViewModel @Inject constructor(
+    private val authRepository: AuthRepository,
+    private val userRepository: UserRepository,
+    private val orderRepository: OrderRepository,
+    private val chatRepository: ChatRepository,
+    private val locationRepository: LocationRepository
+) : ViewModel() {
+    
+    private val _uiState = MutableStateFlow(ProviderUiState())
+    val uiState: StateFlow<ProviderUiState> = _uiState.asStateFlow()
+    
+    private val _currentUser = MutableStateFlow<Provider?>(null)
+    val currentUser: StateFlow<Provider?> = _currentUser.asStateFlow()
+    
+    private val _pendingOrders = MutableStateFlow<List<Order>>(emptyList())
+    val pendingOrders: StateFlow<List<Order>> = _pendingOrders.asStateFlow()
+    
+    private val _myOrders = MutableStateFlow<List<Order>>(emptyList())
+    val myOrders: StateFlow<List<Order>> = _myOrders.asStateFlow()
+    
+    private val _currentOrder = MutableStateFlow<Order?>(null)
+    val currentOrder: StateFlow<Order?> = _currentOrder.asStateFlow()
+    
+    private val _isOnline = MutableStateFlow(false)
+    val isOnline: StateFlow<Boolean> = _isOnline.asStateFlow()
+    
+    init {
+        loadCurrentUser()
+        observePendingOrders()
+        observeMyOrders()
+        observeOnlineStatus()
+    }
+    
+    private fun loadCurrentUser() {
+        viewModelScope.launch {
+            val userId = authRepository.getCurrentUserId()
+            if (userId != null) {
+                userRepository.getProviderFlow(userId).collect { provider ->
+                    _currentUser.value = provider
+                    _isOnline.value = provider?.isOnline ?: false
+                }
+            }
+        }
+    }
+    
+    private fun observePendingOrders() {
+        viewModelScope.launch {
+            orderRepository.getPendingOrdersFlow().collect { orders ->
+                _pendingOrders.value = orders
+            }
+        }
+    }
+    
+    private fun observeMyOrders() {
+        viewModelScope.launch {
+            val userId = authRepository.getCurrentUserId()
+            if (userId != null) {
+                orderRepository.getProviderOrdersFlow(userId).collect { orders ->
+                    _myOrders.value = orders
+                    // Update current order if there's an active one
+                    val activeOrder = orders.find { 
+                        it.status == OrderStatus.ACCEPTED || it.status == OrderStatus.ONGOING 
+                    }
+                    _currentOrder.value = activeOrder
+                }
+            }
+        }
+    }
+    
+    private fun observeOnlineStatus() {
+        viewModelScope.launch {
+            val userId = authRepository.getCurrentUserId()
+            if (userId != null) {
+                userRepository.getProviderFlow(userId).collect { provider ->
+                    _isOnline.value = provider?.isOnline ?: false
+                }
+            }
+        }
+    }
+    
+    // Authentication
+    fun signUp(
+        name: String,
+        email: String,
+        phone: String,
+        password: String,
+        serviceType: String,
+        businessName: String,
+        experience: String
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            
+            try {
+                val authResult = authRepository.signUp(email, password)
+                if (authResult.isSuccess) {
+                    val userId = authResult.getOrNull()
+                    if (userId != null) {
+                        val user = User(
+                            userId = userId,
+                            name = name,
+                            email = email,
+                            phone = phone,
+                            role = UserRole.PROVIDER
+                        )
+                        
+                        val createResult = userRepository.createUser(user)
+                        if (createResult.isSuccess) {
+                            // Create provider profile
+                            val provider = Provider(
+                                providerId = userId,
+                                userId = userId,
+                                name = name,
+                                email = email,
+                                phone = phone,
+                                serviceType = serviceType,
+                                businessName = businessName,
+                                experience = experience,
+                                isApproved = false // Requires admin approval
+                            )
+                            
+
+                            val providerResult = userRepository.createProvider(provider)
+                            if (providerResult.isSuccess) {
+                                _uiState.update { 
+                                    it.copy(
+                                        isLoading = false,
+                                        message = "Account created successfully. Awaiting admin approval."
+                                    )
+                                }
+                            } else {
+                                _uiState.update { 
+                                    it.copy(
+                                        isLoading = false,
+                                        error = "Failed to create provider profile"
+                                    )
+                                }
+                            }
+                        } else {
+                            _uiState.update { 
+                                it.copy(
+                                    isLoading = false,
+                                    error = "Failed to create user profile"
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            error = authResult.exceptionOrNull()?.message ?: "Signup failed"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        isLoading = false,
+                        error = e.message ?: "Unknown error occurred"
+                    )
+                }
+            }
+        }
+    }
+    
+    fun signIn(email: String, password: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            
+            try {
+                val result = authRepository.signIn(email, password)
+                if (result.isSuccess) {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            message = "Signed in successfully"
+                        )
+                    }
+                } else {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            error = result.exceptionOrNull()?.message ?: "Sign in failed"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        isLoading = false,
+                        error = e.message ?: "Unknown error occurred"
+                    )
+                }
+            }
+        }
+    }
+    
+    fun signOut() {
+        authRepository.signOut()
+        _currentUser.value = null
+        _pendingOrders.value = emptyList()
+        _myOrders.value = emptyList()
+        _currentOrder.value = null
+    }
+    
+    // Online Status Management
+    fun toggleOnlineStatus() {
+        viewModelScope.launch {
+            val userId = authRepository.getCurrentUserId()
+            if (userId != null) {
+                val newStatus = !_isOnline.value
+                val result = userRepository.updateProviderStatus(userId, newStatus)
+                if (result.isSuccess) {
+                    _uiState.update { 
+                        it.copy(
+                            message = if (newStatus) "You are now online" else "You are now offline"
+                        )
+                    }
+                } else {
+                    _uiState.update { 
+                        it.copy(error = "Failed to update online status")
+                    }
+                }
+            }
+        }
+    }
+    
+    // Order Management
+    fun acceptOrder(orderId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            
+            try {
+                val userId = authRepository.getCurrentUserId()
+                if (userId != null) {
+                    val result = orderRepository.acceptOrder(orderId, userId)
+                    if (result.isSuccess) {
+                        val accepted = result.getOrNull()
+                        if (accepted == true) {
+                            _uiState.update { 
+                                it.copy(
+                                    isLoading = false,
+                                    message = "Order accepted successfully"
+                                )
+                            }
+                        } else {
+                            _uiState.update { 
+                                it.copy(
+                                    isLoading = false,
+                                    error = "Order is no longer available"
+                                )
+                            }
+                        }
+                    } else {
+                        _uiState.update { 
+                            it.copy(
+                                isLoading = false,
+                                error = "Failed to accept order"
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        isLoading = false,
+                        error = e.message ?: "Failed to accept order"
+                    )
+                }
+            }
+        }
+    }
+    
+    fun rejectOrder(orderId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            
+            try {
+                val userId = authRepository.getCurrentUserId()
+                if (userId != null) {
+                    // Could add to declined orders list if needed
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            message = "Order rejected"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        isLoading = false,
+                        error = e.message ?: "Failed to reject order"
+                    )
+                }
+            }
+        }
+    }
+    
+    fun startOrder(orderId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            
+            try {
+                val result = orderRepository.updateOrderStatus(orderId, OrderStatus.ONGOING)
+                if (result.isSuccess) {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            message = "Order started successfully"
+                        )
+                    }
+                } else {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            error = "Failed to start order"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        isLoading = false,
+                        error = e.message ?: "Failed to start order"
+                    )
+                }
+            }
+        }
+    }
+    
+    fun completeOrder(orderId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            
+            try {
+                val result = orderRepository.updateOrderStatus(orderId, OrderStatus.COMPLETED)
+                if (result.isSuccess) {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            message = "Order completed successfully"
+                        )
+                    }
+                } else {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            error = "Failed to complete order"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        isLoading = false,
+                        error = e.message ?: "Failed to complete order"
+                    )
+                }
+            }
+        }
+    }
+    
+    // Location Tracking
+    fun updateLocation(location: GeoPoint) {
+        viewModelScope.launch {
+            val userId = authRepository.getCurrentUserId()
+            if (userId != null) {
+                userRepository.updateProviderLocation(userId, location)
+                
+                // Update current order's provider location if exists
+                _currentOrder.value?.let { order ->
+                    orderRepository.updateOrderProviderLocation(order.orderId, location)
+                }
+            }
+        }
+    }
+    
+    // Chat functionality
+    fun sendMessage(orderId: String, message: String) {
+        viewModelScope.launch {
+            try {
+                val userId = authRepository.getCurrentUserId()
+                val order = _myOrders.value.find { it.orderId == orderId }
+                
+                if (userId != null && order != null) {
+                    val chatMessage = ChatMessage(
+                        orderId = orderId,
+                        senderId = userId,
+                        senderRole = UserRole.PROVIDER,
+                        receiverId = order.customerId,
+                        type = MessageType.TEXT,
+                        content = message
+                    )
+                    chatRepository.sendMessage(chatMessage)
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(error = "Failed to send message")
+                }
+            }
+        }
+    }
+    
+    // Navigation
+    fun navigateToCustomer(orderId: String) {
+        val order = _myOrders.value.find { it.orderId == orderId }
+        order?.let {
+            // Open Google Maps with navigation to customer location
+            val uri = "google.navigation:q=${it.customerLocation.latitude},${it.customerLocation.longitude}"
+            // In a real app, you would use Intent to open navigation
+            _uiState.update { 
+                it.copy(message = "Opening navigation to customer location")
+            }
+        }
+    }
+    
+    // Utility functions
+    fun clearError() {
+        _uiState.update { it.copy(error = null) }
+    }
+    
+    fun clearMessage() {
+        _uiState.update { it.copy(message = null) }
+    }
+    
+    // Get order statistics
+    fun getOrderStats(): ProviderStats {
+        val orders = _myOrders.value
+        return ProviderStats(
+            totalOrders = orders.size,
+            completedOrders = orders.count { it.status == OrderStatus.COMPLETED },
+            cancelledOrders = orders.count { it.status == OrderStatus.CANCELLED },
+            totalEarnings = orders
+                .filter { it.status == OrderStatus.COMPLETED }
+                .sumOf { it.price },
+            averageRating = _currentUser.value?.rating ?: 0.0
+        )
+    }
+}
+
+data class ProviderUiState(
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val message: String? = null
+)
+
+data class ProviderStats(
+    val totalOrders: Int = 0,
+    val completedOrders: Int = 0,
+    val cancelledOrders: Int = 0,
+    val totalEarnings: Double = 0.0,
+    val averageRating: Double = 0.0
+)

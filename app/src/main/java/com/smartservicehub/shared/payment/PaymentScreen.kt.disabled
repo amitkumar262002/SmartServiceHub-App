@@ -1,0 +1,779 @@
+package com.smartservicehub.shared.payment
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.smartservicehub.data.models.*
+import kotlinx.coroutines.delay
+
+@Composable
+fun PaymentScreen(
+    order: Order,
+    onPaymentComplete: () -> Unit,
+    onBack: () -> Unit,
+    viewModel: PaymentViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    var showSuccessAnimation by remember { mutableStateOf(false) }
+    
+    if (showSuccessAnimation) {
+        PaymentSuccessAnimation(
+            order = order,
+            onDismiss = onPaymentComplete
+        )
+        return
+    }
+    
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0B0F14))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+        ) {
+            // Header
+            PaymentHeader(
+                order = order,
+                onBack = onBack
+            )
+            
+            // Payment methods
+            PaymentMethodsSection(
+                selectedMethod = uiState.selectedPaymentMethod,
+                onMethodSelect = viewModel::selectPaymentMethod,
+                order = order
+            )
+            
+            // Order summary
+            OrderSummaryCard(
+                order = order,
+                modifier = Modifier.padding(16.dp)
+            )
+            
+            Spacer(modifier = Modifier.weight(1f))
+            
+            // Pay button
+            Button(
+                onClick = {
+                    viewModel.processPayment(order) { success ->
+                        if (success) {
+                            showSuccessAnimation = true
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .height(56.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFF9A826),
+                    contentColor = Color.Black
+                ),
+                shape = RoundedCornerShape(16.dp),
+                enabled = !uiState.isProcessing
+            ) {
+                if (uiState.isProcessing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = Color.Black,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Text(
+                        text = "Pay ₹${order.pricing.total.toInt()}",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            
+            // Security info
+            SecurityInfoCard(
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+        
+        // Error dialog
+        uiState.error?.let { error ->
+            PaymentErrorDialog(
+                error = error,
+                onDismiss = viewModel::clearError,
+                onRetry = { viewModel.processPayment(order) { success ->
+                    if (success) {
+                        showSuccessAnimation = true
+                    }
+                } }
+            )
+        }
+    }
+}
+
+@Composable
+fun PaymentHeader(
+    order: Order,
+    onBack: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White
+                )
+            }
+            
+            Spacer(modifier = Modifier.width(16.dp))
+            
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Payment",
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Text(
+                    text = "Order #${order.id.takeLast(6)}",
+                    color = Color(0xFF9AA0A6),
+                    fontSize = 14.sp
+                )
+            }
+            
+            // Security badge
+            Surface(
+                color = Color(0xFF27ae60),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Security,
+                        contentDescription = "Secure",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Secure",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PaymentMethodsSection(
+    selectedMethod: PaymentMethod,
+    onMethodSelect: (PaymentMethod) -> Unit,
+    order: Order
+) {
+    Column(
+        modifier = Modifier.padding(16.dp)
+    ) {
+        Text(
+            text = "Select Payment Method",
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 16.dp)
+        )
+        
+        val methods = listOf(
+            PaymentMethod.COD,
+            PaymentMethod.ONLINE,
+            PaymentMethod.WALLET
+        )
+        
+        methods.forEach { method ->
+            PaymentMethodCard(
+                method = method,
+                isSelected = selectedMethod == method,
+                onClick = { onMethodSelect(method) },
+                order = order
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+fun PaymentMethodCard(
+    method: PaymentMethod,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    order: Order
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) Color(0xFFF9A826).copy(alpha = 0.2f) else Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (isSelected) 8.dp else 4.dp
+        ),
+        border = if (isSelected) androidx.compose.foundation.BorderStroke(
+            2.dp, Color(0xFFF9A826)
+        ) else null
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Icon
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = getMethodColor(method).copy(alpha = 0.2f)
+            ) {
+                Icon(
+                    getMethodIcon(method),
+                    contentDescription = method.name,
+                    tint = getMethodColor(method),
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            
+            Spacer(modifier = Modifier.width(16.dp))
+            
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = getMethodDisplayName(method),
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Text(
+                    text = getMethodDescription(method),
+                    color = Color(0xFF9AA0A6),
+                    fontSize = 14.sp
+                )
+                
+                // Discount for online payment
+                if (method == PaymentMethod.ONLINE) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    Surface(
+                        color = Color(0xFF27ae60),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = "5% OFF",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+            
+            // Radio button
+            RadioButton(
+                selected = isSelected,
+                onClick = onClick,
+                colors = RadioButtonDefaults.colors(
+                    selectedColor = Color(0xFFF9A826),
+                    unselectedColor = Color(0xFF9AA0A6)
+                )
+            )
+        }
+    }
+}
+
+@Composable
+fun OrderSummaryCard(
+    order: Order,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp)
+        ) {
+            Text(
+                text = "Order Summary",
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 16.dp)
+            )
+            
+            // Service details
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Service",
+                    color = Color(0xFF9AA0A6),
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = "Service #${order.serviceId.takeLast(6)}",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(12.dp))
+            
+            // Pricing breakdown
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Base Price",
+                    color = Color(0xFF9AA0A6),
+                    fontSize = 14.sp
+                )
+                Text(
+                    text = "₹${order.pricing.basePrice.toInt()}",
+                    color = Color.White,
+                    fontSize = 14.sp
+                )
+            }
+            
+            if (order.pricing.additionalCharges > 0) {
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Additional Charges",
+                        color = Color(0xFF9AA0A6),
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = "₹${order.pricing.additionalCharges.toInt()}",
+                        color = Color.White,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+            
+            if (order.pricing.discount > 0) {
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Discount",
+                        color = Color(0xFF27ae60),
+                        fontSize = 14.sp
+                    )
+                    Text(
+                        text = "-₹${order.pricing.discount.toInt()}",
+                        color = Color(0xFF27ae60),
+                        fontSize = 14.sp
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            HorizontalDivider(
+                color = Color(0xFF9AA0A6),
+                thickness = 1.dp
+            )
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Total Amount",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "₹${order.pricing.total.toInt()}",
+                    color = Color(0xFFF9A826),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SecurityInfoCard(
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Security,
+                contentDescription = "Security",
+                tint = Color(0xFF27ae60),
+                modifier = Modifier.size(20.dp)
+            )
+            
+            Spacer(modifier = Modifier.width(12.dp))
+            
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Secure Payment",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Text(
+                    text = "Your payment information is encrypted and secure",
+                    color = Color(0xFF9AA0A6),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PaymentSuccessAnimation(
+    order: Order,
+    onDismiss: () -> Unit
+) {
+    var animationState by remember { mutableStateOf(0) }
+    
+    LaunchedEffect(Unit) {
+        // Animate through different states
+        delay(500)
+        animationState = 1 // Checkmark
+        delay(1000)
+        animationState = 2 // Confetti
+        delay(2000)
+        animationState = 3 // Complete
+    }
+    
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.9f))
+            .clickable { onDismiss() }
+    ) {
+        when (animationState) {
+            0 -> {
+                // Loading state
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(80.dp),
+                        color = Color(0xFFF9A826),
+                        strokeWidth = 4.dp
+                    )
+                }
+            }
+            1 -> {
+                // Success checkmark
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ScaleAnimation {
+                        Surface(
+                            modifier = Modifier.size(120.dp),
+                            shape = CircleShape,
+                            color = Color(0xFF27ae60)
+                        ) {
+                            Icon(
+                                Icons.Default.Check,
+                                contentDescription = "Success",
+                                tint = Color.White,
+                                modifier = Modifier.size(60.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            2 -> {
+                // Confetti animation
+                ConfettiAnimation()
+            }
+            3 -> {
+                // Complete state with details
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        modifier = Modifier.size(80.dp),
+                        shape = CircleShape,
+                        color = Color(0xFF27ae60)
+                    ) {
+                        Icon(
+                            Icons.Default.Check,
+                            contentDescription = "Success",
+                            tint = Color.White,
+                            modifier = Modifier.size(40.dp)
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.height(24.dp))
+                    
+                    Text(
+                        text = "Payment Successful!",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    Text(
+                        text = "Order #${order.id.takeLast(6)}",
+                        color = Color(0xFF9AA0A6),
+                        fontSize = 16.sp
+                    )
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    Text(
+                        text = "₹${order.pricing.total.toInt()}",
+                        color = Color(0xFFF9A826),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    
+                    Spacer(modifier = Modifier.height(32.dp))
+                    
+                    Button(
+                        onClick = onDismiss,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFF9A826),
+                            contentColor = Color.Black
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            text = "Continue",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ScaleAnimation(
+    content: @Composable () -> Unit
+) {
+    val scale by animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        )
+    )
+    
+    Box(
+        modifier = Modifier.graphicsLayer(scale = scale)
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun ConfettiAnimation() {
+    val colors = listOf(
+        Color(0xFFF9A826),
+        Color(0xFF27ae60),
+        Color(0xFF2196F3),
+        Color(0xFF9C27B0),
+        Color(0xFF00BCD4)
+    )
+    
+    Box(
+        modifier = Modifier.fillMaxSize()
+    ) {
+        repeat(20) { index ->
+            val randomX = (0..100).random()
+            val randomY = (0..100).random()
+            val randomColor = colors.random()
+            val randomSize = (8..16).random()
+            val randomDelay = (0..1000).random()
+            
+            LaunchedEffect(Unit) {
+                delay(randomDelay.toLong())
+                // Animate confetti piece
+            }
+            
+            Box(
+                modifier = Modifier
+                    .offset(
+                        x = (randomX - 50).dp,
+                        y = (randomY - 50).dp
+                    )
+                    .size(randomSize.dp)
+                    .background(
+                        randomColor,
+                        RoundedCornerShape(4.dp)
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+fun PaymentErrorDialog(
+    error: String,
+    onDismiss: () -> Unit,
+    onRetry: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Payment Failed",
+                color = Color.White
+            )
+        },
+        text = {
+            Text(
+                text = error,
+                color = Color(0xFF9AA0A6)
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFF9A826),
+                    contentColor = Color.Black
+                )
+            ) {
+                Text("Retry")
+            }
+        },
+        dismissButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = Color.White
+                )
+            ) {
+                Text("Cancel")
+                }
+        },
+        containerColor = Color(0xFF121821)
+    )
+}
+
+// Helper functions
+private fun getMethodIcon(method: PaymentMethod): androidx.compose.ui.graphics.vector.ImageVector {
+    return when (method) {
+        PaymentMethod.COD -> Icons.Default.Money
+        PaymentMethod.ONLINE -> Icons.Default.CreditCard
+        PaymentMethod.WALLET -> Icons.Default.AccountBalanceWallet
+    }
+}
+
+private fun getMethodColor(method: PaymentMethod): Color {
+    return when (method) {
+        PaymentMethod.COD -> Color(0xFF27ae60)
+        PaymentMethod.ONLINE -> Color(0xFF2196F3)
+        PaymentMethod.WALLET -> Color(0xFF9C27B0)
+    }
+}
+
+private fun getMethodDisplayName(method: PaymentMethod): String {
+    return when (method) {
+        PaymentMethod.COD -> "Cash on Delivery"
+        PaymentMethod.ONLINE -> "Online Payment"
+        PaymentMethod.WALLET -> "Wallet"
+    }
+}
+
+private fun getMethodDescription(method: PaymentMethod): String {
+    return when (method) {
+        PaymentMethod.COD -> "Pay when service is completed"
+        PaymentMethod.ONLINE -> "Pay now with card/UPI"
+        PaymentMethod.WALLET -> "Pay from your wallet balance"
+    }
+}

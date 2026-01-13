@@ -1,0 +1,90 @@
+package com.smartservicehub.shared.payment.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.smartservicehub.data.models.*
+import com.smartservicehub.data.repository.FirebaseRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class PaymentViewModel @Inject constructor(
+    private val repository: FirebaseRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(PaymentUiState())
+    val uiState: StateFlow<PaymentUiState> = _uiState.asStateFlow()
+
+    fun selectPaymentMethod(method: PaymentMethod) {
+        _uiState.update { it.copy(selectedPaymentMethod = method) }
+    }
+
+    fun processPayment(
+        order: Order,
+        onComplete: (Boolean) -> Unit
+    ) {
+        val paymentMethod = _uiState.value.selectedPaymentMethod
+        val finalAmount = if (paymentMethod == PaymentMethod.ONLINE) {
+            // Apply 5% discount for online payment
+            order.pricing.total * 0.95
+        } else {
+            order.pricing.total
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isProcessing = true, error = null) }
+
+            // Simulate payment processing
+            delay(2000)
+
+            try {
+                // Update order payment status
+                val orderRef = repository.database.getReference("orders").child(order.id)
+                orderRef.updateChildren(mapOf(
+                    "payment/status" to PaymentStatus.PAID.name,
+                    "payment/method" to paymentMethod.name,
+                    "payment/amount" to finalAmount,
+                    "paidAt" to System.currentTimeMillis(),
+                    "status" to OrderStatus.ACCEPTED.name
+                )).await()
+
+                _uiState.update { 
+                    it.copy(
+                        isProcessing = false,
+                        paymentSuccessful = true
+                    )
+                }
+                
+                onComplete(true)
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        isProcessing = false,
+                        error = "Payment failed: ${e.message}"
+                    )
+                }
+                onComplete(false)
+            }
+        }
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(error = null) }
+    }
+
+    fun resetPaymentState() {
+        _uiState.update { 
+            PaymentUiState()
+        }
+    }
+}
+
+data class PaymentUiState(
+    val selectedPaymentMethod: PaymentMethod = PaymentMethod.COD,
+    val isProcessing: Boolean = false,
+    val paymentSuccessful: Boolean = false,
+    val error: String? = null
+)

@@ -1,0 +1,435 @@
+:root {
+    --primary: #00FF41;
+    /* Neon Green */
+    --accent: #FCD12A;
+    /* Cyber Yellow */
+    --accent-glow: rgba(252, 209, 42, 0.3);
+    --bg-dark: #000000;
+    --card-bg: #111111;
+    --card-border: #222222;
+    --text-main: #ffffff;
+    --text-dim: rgba(255, 255, 255, 0.6);
+    --danger: #FF3131;
+    --sidebar-width: 280px;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: var(--bg-dark);
+    color: var(--text-main);
+    font-family: 'Rajdhani', sans-serif;
+    overflow: hidden;
+    height: 100vh;
+}
+
+h1,
+h2,
+h3,
+.num,
+.brand-name {
+    font-family: 'Orbitron', sans-serif;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.hidden {
+    display: none !important;
+}
+
+/* --- DASHBOARD LAYOUT --- */
+#dashboard-screen {
+    display: grid;
+    grid-template-columns: var(--sidebar-width) 1fr;
+    height: 100vh;
+}
+
+/* --- SIDEBAR --- */
+.sidebar {
+    background: #000;
+    border-right: 1px solid #1a1a1a;
+    display: flex;
+    flex-direction: column;
+    padding: 2.5rem 0;
+    z-index: 10;
+}
+
+.nav-header {
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 4rem;
+}
+
+.brand-name {
+    color: var(--accent);
+    font-weight: 900;
+    font-size: 1.6rem;
+    letter-spacing: 3px;
+}
+
+.nav-links {
+    list-style: none;
+    flex-grow: 1;
+}
+
+.nav-links li {
+    padding: 1.2rem 2.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    cursor: pointer;
+    color: var(--text-dim);
+    font-weight: 500;
+    font-size: 1rem;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+}
+
+.nav-links li i {
+    font-size: 1.2rem;
+    width: 25px;
+}
+
+.nav-links li:hover,
+.nav-links li.active {
+    color: var(--accent);
+    background: linear-gradient(90deg, rgba(252, 209, 42, 0.1) 0%, transparent 100%);
+}
+
+.nav-links li.active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 60%;
+    width: 4px;
+    background: var(--accent);
+    box-shadow: 0 0 15px var(--accent);
+}
+
+.terminate-btn-container {
+    padding: 2rem;
+}
+
+#logout-btn {
+    width: 100%;
+    padding: 1rem;
+    background: transparent;
+    border: 1px solid rgba(255, 49, 49, 0.5);
+    color: #FF3131;
+    border-radius: 4px;
+    cursor: pointer;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.8rem;
+    font-weight: bold;
+    transition: 0.3s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.8rem;
+}
+
+#logout-btn:hover {
+    background: rgba(255, 49, 49, 0.1);
+    box-shadow: 0 0 20px rgba(255, 49, 49, 0.2);
+}
+
+/* --- MAIN CONTENT --- */
+.content {
+    padding: 3rem;
+    overflow-y: auto;
+    background: #050505;
+}
+
+.top-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 3.5rem;
+}
+
+.header-left h2 {
+    font-size: 2.2rem;
+    margin-bottom: 0.5rem;
+}
+
+.status-indicator {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    font-size: 0.9rem;
+    color: var(--text-dim);
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    background: var(--primary);
+    border-radius: 50%;
+    box-shadow: 0 0 10px var(--primary);
+    animation: pulse-green 2s infinite;
+}
+
+@keyframes pulse-green {
+    0% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    50% {
+        transform: scale(1.5);
+        opacity: 0.5;
+    }
+
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+.header-right {
+    display: flex;
+    align-items: center;
+    gap: 2rem;
+}
+
+.search-container {
+    background: #111;
+    border: 1px solid #222;
+    padding: 0.8rem 1.5rem;
+    border-radius: 50px;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.search-container input {
+    background: transparent;
+    border: none;
+    color: white;
+    outline: none;
+    width: 200px;
+}
+
+.admin-badge {
+    background: var(--accent);
+    color: black;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 900;
+    border-radius: 8px;
+    font-family: 'Orbitron';
+}
+
+/* --- STAT CARDS --- */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.stat-card {
+    background: var(--card-bg);
+    padding: 2rem;
+    border-radius: 1rem;
+    border: 1px solid var(--card-border);
+    position: relative;
+    transition: 0.3s;
+}
+
+.stat-card:hover {
+    border-color: #444;
+}
+
+.stat-card.revenue-card {
+    border-color: var(--accent);
+    box-shadow: 0 0 25px rgba(252, 209, 42, 0.1);
+    background: linear-gradient(145deg, #111, #000);
+}
+
+.stat-card.revenue-card::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border: 2px solid var(--accent);
+    border-radius: 1.2rem;
+    opacity: 0.3;
+    pointer-events: none;
+}
+
+.stat-label {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    margin-bottom: 1rem;
+}
+
+.stat-value {
+    font-size: 2.2rem;
+    color: var(--accent);
+    font-weight: 900;
+    margin-bottom: 0.5rem;
+}
+
+.stat-trend {
+    font-size: 0.9rem;
+    font-weight: bold;
+}
+
+.stat-trend.up {
+    color: var(--primary);
+}
+
+.stat-trend.down {
+    color: var(--danger);
+}
+
+/* --- PERFORMANCE SECTIONS --- */
+.data-row {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 1.5rem;
+}
+
+.panel {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 1.5rem;
+    padding: 2.5rem;
+}
+
+.panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 2rem;
+}
+
+.chart-area {
+    height: 250px;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding-bottom: 1rem;
+}
+
+.chart-bar {
+    flex: 1;
+    background: var(--accent);
+    border-radius: 2px 2px 0 0;
+    transition: transform 0.6s ease;
+    transform-origin: bottom;
+}
+
+.chart-bar:hover {
+    box-shadow: 0 0 15px var(--accent);
+    filter: brightness(1.2);
+}
+
+/* --- HEALTH MONITOR --- */
+.health-item {
+    margin-bottom: 2rem;
+}
+
+.health-meta {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.8rem;
+    font-size: 0.9rem;
+}
+
+.bar-bg {
+    height: 10px;
+    background: #222;
+    border-radius: 5px;
+    overflow: hidden;
+}
+
+.bar-fill {
+    height: 100%;
+    background: var(--primary);
+    box-shadow: 0 0 10px var(--primary);
+}
+
+/* --- LOGIN SCREEN (Futuristic) --- */
+#login-screen {
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, #111 0%, #000 100%);
+}
+
+.login-box {
+    background: rgba(10, 10, 10, 0.8);
+    backdrop-filter: blur(20px);
+    border: 1px solid #333;
+    padding: 4rem;
+    border-radius: 1rem;
+    width: 450px;
+    text-align: center;
+    box-shadow: 0 0 100px rgba(0, 0, 0, 0.5);
+}
+
+.input-field {
+    width: 100%;
+    padding: 1.2rem;
+    background: #000;
+    border: 1px solid #444;
+    color: white;
+    margin-bottom: 1.5rem;
+    border-radius: 4px;
+    font-family: 'Rajdhani';
+    letter-spacing: 1px;
+}
+
+.input-field:focus {
+    border-color: var(--accent);
+    outline: none;
+    box-shadow: 0 0 10px rgba(252, 209, 42, 0.2);
+}
+
+.btn-auth {
+    width: 100%;
+    padding: 1.2rem;
+    background: var(--accent);
+    color: black;
+    border: none;
+    font-family: 'Orbitron';
+    font-weight: 900;
+    cursor: pointer;
+    transition: 0.3s;
+}
+
+.btn-auth:hover {
+    background: #fff;
+    box-shadow: 0 0 30px rgba(255, 255, 255, 0.2);
+}
+
+/* --- SCROLLBAR --- */
+::-webkit-scrollbar {
+    width: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: #000;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #222;
+    border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #333;
+}

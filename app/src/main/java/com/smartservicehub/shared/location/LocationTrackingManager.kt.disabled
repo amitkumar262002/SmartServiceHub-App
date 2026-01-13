@@ -1,0 +1,237 @@
+package com.smartservicehub.shared.location
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.os.Looper
+import androidx.core.content.ContextCompat
+import com.google.android.gms.location.*
+import com.google.android.gms.maps.model.LatLng
+import com.smartservicehub.data.models.ProviderLocation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
+
+class LocationTrackingManager(private val context: Context) {
+    
+    private val fusedLocationClient: FusedLocationProviderClient by lazy {
+        LocationServices.getFusedLocationProviderClient(context)
+    }
+    
+    private val _currentLocation = MutableStateFlow<Location?>(null)
+    val currentLocation: StateFlow<Location?> = _currentLocation.asStateFlow()
+    
+    private val _isTracking = MutableStateFlow(false)
+    val isTracking: StateFlow<Boolean> = _isTracking.asStateFlow()
+    
+    private var locationCallback: LocationCallback? = null
+    
+    @SuppressLint("MissingPermission")
+    suspend fun getCurrentLocation(): Location? {
+        return if (hasLocationPermission()) {
+            suspendCoroutine { continuation ->
+                fusedLocationClient.lastLocation
+                    .addOnSuccessListener { location ->
+                        continuation.resume(location)
+                    }
+                    .addOnFailureListener { exception ->
+                        continuation.resume(null)
+                    }
+            }
+        } else {
+            null
+        }
+    }
+    
+    @SuppressLint("MissingPermission")
+    fun startLocationUpdates() {
+        if (!hasLocationPermission()) {
+            return
+        }
+        
+        if (_isTracking.value) {
+            return // Already tracking
+        }
+        
+        val locationRequest = LocationRequest.Builder().apply {
+            priority = LocationRequest.PRIORITY_HIGH_ACCURACY
+            interval = 2000L // 2 seconds
+            fastestInterval = 1000L // 1 second
+            maxWaitTime = 5000L // 5 seconds
+        }.build()
+        
+        locationCallback = object : LocationCallback() {
+            override fun onLocationResult(locationResult: LocationResult) {
+                locationResult.lastLocation?.let { location ->
+                    _currentLocation.value = location
+                }
+            }
+        }
+        
+        try {
+            fusedLocationClient.requestLocationUpdates(
+                locationRequest,
+                locationCallback!!,
+                Looper.getMainLooper()
+            )
+            _isTracking.value = true
+        } catch (e: SecurityException) {
+            // Handle permission denied
+            _isTracking.value = false
+        }
+    }
+    
+    fun stopLocationUpdates() {
+        locationCallback?.let { callback ->
+            fusedLocationClient.removeLocationUpdates(callback)
+        }
+        locationCallback = null
+        _isTracking.value = false
+    }
+    
+    fun hasLocationPermission(): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED &&
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+    
+    fun calculateDistance(
+        lat1: Double,
+        lon1: Double,
+        lat2: Double,
+        lon2: Double
+    ): Float {
+        val results = FloatArray(1)
+        Location.distanceBetween(lat1, lon1, lat2, lon2, results)
+        return results[0]
+    }
+    
+    fun calculateBearing(
+        fromLat: Double,
+        fromLon: Double,
+        toLat: Double,
+        toLon: Double
+    ): Float {
+        val fromLocation = Location("provider")
+        fromLocation.latitude = fromLat
+        fromLocation.longitude = fromLon
+        
+        val toLocation = Location("provider")
+        toLocation.latitude = toLat
+        toLocation.longitude = toLon
+        
+        return fromLocation.bearingTo(toLocation)
+    }
+    
+    fun toProviderLocation(location: Location): ProviderLocation {
+        return ProviderLocation(
+            latitude = location.latitude,
+            longitude = location.longitude,
+            bearing = location.bearing,
+            timestamp = location.time,
+            accuracy = location.accuracy
+        )
+    }
+    
+    fun getLatLng(location: Location?): LatLng? {
+        return location?.let { LatLng(it.latitude, it.longitude) }
+    }
+    
+    // Haversine formula for more accurate distance calculation
+    fun calculateDistanceHaversine(
+        lat1: Double,
+        lon1: Double,
+        lat2: Double,
+        lon2: Double
+    ): Double {
+        val r = 6371 // Earth's radius in kilometers
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = Math.sin(dLat / 2).pow(2.0) +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+                Math.sin(dLon / 2).pow(2.0)
+        val c = 2 * Math.asin(Math.sqrt(a))
+        return r * c
+    }
+    
+    // Check if location is within a certain radius
+    fun isWithinRadius(
+        centerLat: Double,
+        centerLon: Double,
+        pointLat: Double,
+        pointLon: Double,
+        radiusKm: Double
+    ): Boolean {
+        val distance = calculateDistanceHaversine(centerLat, centerLon, pointLat, pointLon)
+        return distance <= radiusKm
+    }
+    
+    // Get bearing in degrees
+    fun getBearingDegrees(
+        fromLat: Double,
+        fromLon: Double,
+        toLat: Double,
+        toLon: Double
+    ): Double {
+        val bearing = calculateBearing(fromLat, fromLon, toLat, toLon)
+        return (bearing + 360) % 360
+    }
+    
+    // Format distance for display
+    fun formatDistance(distanceMeters: Float): String {
+        return when {
+            distanceMeters < 1000 -> "${distanceMeters.toInt()}m"
+            distanceMeters < 10000 -> "${(distanceMeters / 1000).toInt()}km"
+            else -> String.format("%.1fkm", distanceMeters / 1000)
+        }
+    }
+    
+    // Format bearing for display
+    fun formatBearing(bearing: Float): String {
+        val directions = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+        val index = ((bearing + 22.5).toInt() / 45) % 8
+        return directions[index]
+    }
+    
+    // Check if GPS is enabled
+    @SuppressLint("MissingPermission")
+    fun isGpsEnabled(): Boolean {
+        return try {
+            val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+            locationManager.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)
+        } catch (e: Exception) {
+            false
+        }
+    }
+    
+    // Get last known location without requesting updates
+    @SuppressLint("MissingPermission")
+    fun getLastKnownLocation(): Location? {
+        return try {
+            fusedLocationClient.lastLocation.result
+        } catch (e: Exception) {
+            null
+        }
+    }
+    
+    // Mock location for testing
+    fun getMockLocation(): Location {
+        val location = Location("mock")
+        location.latitude = 28.6139 // Delhi
+        location.longitude = 77.2090
+        location.accuracy = 10.0f
+        location.time = System.currentTimeMillis()
+        location.bearing = 0.0f
+        return location
+    }
+}

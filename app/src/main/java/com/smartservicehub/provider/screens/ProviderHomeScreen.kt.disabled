@@ -1,0 +1,774 @@
+package com.smartservicehub.provider.screens
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.smartservicehub.data.models.*
+import com.smartservicehub.provider.components.*
+import com.smartservicehub.provider.viewmodel.ProviderViewModel
+import androidx.hilt.navigation.compose.hiltViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProviderHomeScreen(
+    onOrderClick: (Order) -> Unit,
+    onChatClick: (String) -> Unit,
+    onEarningsClick: () -> Unit,
+    onProfileClick: () -> Unit,
+    viewModel: ProviderViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0B0F14))
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 80.dp)
+        ) {
+            // Header with online status
+            item {
+                ProviderHeader(
+                    provider = uiState.provider,
+                    isOnline = uiState.isOnline,
+                    onOnlineToggle = viewModel::toggleOnlineStatus,
+                    onProfileClick = onProfileClick,
+                    onEarningsClick = onEarningsClick
+                )
+            }
+            
+            // Stats cards
+            item {
+                ProviderStatsCards(
+                    stats = uiState.stats,
+                    onEarningsClick = onEarningsClick
+                )
+            }
+            
+            // Current order (if any)
+            uiState.currentOrder?.let { currentOrder ->
+                item {
+                    CurrentOrderCard(
+                        order = currentOrder,
+                        onClick = { onOrderClick(currentOrder) },
+                        onChatClick = { onChatClick(currentOrder.id) },
+                        onCompleteOrder = viewModel::completeOrder,
+                        onStartNavigation = viewModel::startNavigation
+                    )
+                }
+            }
+            
+            // Incoming orders
+            if (uiState.incomingOrders.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "New Orders (${uiState.incomingOrders.size})",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+                
+                items(uiState.incomingOrders) { order ->
+                    IncomingOrderCard(
+                        order = order,
+                        onAccept = { viewModel.acceptOrder(order.id) },
+                        onReject = { viewModel.rejectOrder(order.id) },
+                        onClick = { onOrderClick(order) }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+            
+            // Recent completed orders
+            if (uiState.recentOrders.isNotEmpty()) {
+                item {
+                    Text(
+                        text = "Recent Completed",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+                
+                items(uiState.recentOrders.take(5)) { order ->
+                    CompletedOrderCard(
+                        order = order,
+                        onClick = { onOrderClick(order) }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+            }
+        }
+        
+        // Floating Action Button for location updates
+        if (uiState.currentOrder != null && uiState.isOnline) {
+            FloatingActionButton(
+                onClick = { viewModel.updateCurrentLocation() },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp),
+                containerColor = Color(0xFF27ae60),
+                contentColor = Color.White
+            ) {
+                Icon(
+                    Icons.Default.LocationOn,
+                    contentDescription = "Update Location"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ProviderHeader(
+    provider: ProviderProfile?,
+    isOnline: Boolean,
+    onOnlineToggle: () -> Unit,
+    onProfileClick: () -> Unit,
+    onEarningsClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = provider?.businessName ?: "Service Provider",
+                        color = Color.White,
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    
+                    Spacer(modifier = Modifier.height(8.dp))
+                    
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(12.dp),
+                            shape = CircleShape,
+                            color = if (isOnline) Color(0xFF27ae60) else Color(0xFFe74c3c)
+                        ) {}
+                        
+                        Spacer(modifier = Modifier.width(8.dp))
+                        
+                        Text(
+                            text = if (isOnline) "Online - Ready for work" else "Offline",
+                            color = if (isOnline) Color(0xFF27ae60) else Color(0xFFe74c3c),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    
+                    Spacer(modifier = Modifier.height(12.dp))
+                    
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        IconButton(
+                            onClick = onEarningsClick,
+                            modifier = Modifier
+                                .background(
+                                    Color(0xFFF9A826).copy(alpha = 0.2f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                        ) {
+                            Icon(
+                                Icons.Default.AccountBalanceWallet,
+                                contentDescription = "Earnings",
+                                tint = Color(0xFFF9A826)
+                            )
+                        }
+                        
+                        IconButton(
+                            onClick = onProfileClick,
+                            modifier = Modifier
+                                .background(
+                                    Color.White.copy(alpha = 0.1f),
+                                    RoundedCornerShape(12.dp)
+                                )
+                        ) {
+                            Icon(
+                                Icons.Default.Person,
+                                contentDescription = "Profile",
+                                tint = Color.White
+                            )
+                        }
+                    }
+                }
+                
+                // Online toggle switch
+                Switch(
+                    checked = isOnline,
+                    onCheckedChange = { onOnlineToggle() },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF27ae60),
+                        checkedTrackColor = Color(0xFF27ae60).copy(alpha = 0.3f),
+                        uncheckedThumbColor = Color(0xFFe74c3c),
+                        uncheckedTrackColor = Color(0xFFe74c3c).copy(alpha = 0.3f)
+                    )
+                )
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Rating and stats
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = "Rating",
+                        tint = Color(0xFFFFD700),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${provider?.rating ?: 0.0} (${provider?.completedJobs ?: 0} jobs)",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                
+                Text(
+                    text = "Member since ${provider?.let { java.text.SimpleDateFormat("MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date(it.createdAt)) } ?: "Recent"}",
+                    color = Color(0xFF9AA0A6),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ProviderStatsCards(
+    stats: ProviderStats,
+    onEarningsClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Today's Earnings
+        StatCard(
+            title = "Today",
+            value = "₹${stats.todayEarnings.toInt()}",
+            subtitle = "${stats.todayJobs} jobs",
+            color = Color(0xFFF9A826),
+            icon = Icons.Default.Today,
+            onClick = onEarningsClick
+        )
+        
+        // This Week
+        StatCard(
+            title = "This Week",
+            value = "₹${stats.weekEarnings.toInt()}",
+            subtitle = "${stats.weekJobs} jobs",
+            color = Color(0xFF2196F3),
+            icon = Icons.Default.DateRange,
+            onClick = onEarningsClick
+        )
+        
+        // This Month
+        StatCard(
+            title = "This Month",
+            value = "₹${stats.monthEarnings.toInt()}",
+            subtitle = "${stats.monthJobs} jobs",
+            color = Color(0xFF27ae60),
+            icon = Icons.Default.CalendarMonth,
+            onClick = onEarningsClick
+        )
+    }
+}
+
+@Composable
+fun StatCard(
+    title: String,
+    value: String,
+    subtitle: String,
+    color: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .weight(1f)
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                icon,
+                contentDescription = title,
+                tint = color,
+                modifier = Modifier.size(24.dp)
+            )
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            Text(
+                text = value,
+                color = Color.White,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
+            
+            Text(
+                text = subtitle,
+                color = Color(0xFF9AA0A6),
+                fontSize = 12.sp
+            )
+        }
+    }
+}
+
+@Composable
+fun CurrentOrderCard(
+    order: Order,
+    onClick: () -> Unit,
+    onChatClick: () -> Unit,
+    onCompleteOrder: () -> Unit,
+    onStartNavigation: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Current Order",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Surface(
+                    color = when (order.status) {
+                        OrderStatus.ACCEPTED -> Color(0xFF2196F3)
+                        OrderStatus.ON_THE_WAY -> Color(0xFF9C27B0)
+                        OrderStatus.IN_PROGRESS -> Color(0xFF00BCD4)
+                        else -> Color(0xFF9AA0A6)
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = getStatusText(order.status),
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Customer info
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White.copy(alpha = 0.1f)
+                ) {
+                    Icon(
+                        Icons.Default.Person,
+                        contentDescription = "Customer",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                
+                Spacer(modifier = Modifier.width(12.dp))
+                
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Customer #${order.customerId.takeLast(6)}",
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    
+                    Spacer(modifier = Modifier.height(4.dp))
+                    
+                    Text(
+                        text = order.customerLocation.address,
+                        color = Color(0xFF9AA0A6),
+                        fontSize = 14.sp,
+                        maxLines = 1
+                    )
+                }
+                
+                IconButton(
+                    onClick = onChatClick,
+                    modifier = Modifier
+                        .background(
+                            Color(0xFFF9A826).copy(alpha = 0.2f),
+                            RoundedCornerShape(8.dp)
+                        )
+                ) {
+                    Icon(
+                        Icons.Default.Chat,
+                        contentDescription = "Chat",
+                        tint = Color(0xFFF9A826),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Action buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (order.status) {
+                    OrderStatus.ACCEPTED -> {
+                        Button(
+                            onClick = onStartNavigation,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF2196F3),
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Navigation,
+                                contentDescription = "Navigate",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Start Navigation")
+                        }
+                    }
+                    OrderStatus.ON_THE_WAY -> {
+                        Button(
+                            onClick = { /* Mark as arrived */ },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF9C27B0),
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = "Arrived",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Mark Arrived")
+                        }
+                    }
+                    OrderStatus.IN_PROGRESS -> {
+                        Button(
+                            onClick = onCompleteOrder,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF27ae60),
+                                contentColor = Color.White
+                            ),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Done,
+                                contentDescription = "Complete",
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Complete Order")
+                        }
+                    }
+                    else -> {}
+                }
+                
+                // Call button
+                IconButton(
+                    onClick = { /* Call customer */ },
+                    modifier = Modifier
+                        .background(
+                            Color(0xFF27ae60).copy(alpha = 0.2f),
+                            RoundedCornerShape(8.dp)
+                        )
+                ) {
+                    Icon(
+                        Icons.Default.Call,
+                        contentDescription = "Call",
+                        tint = Color(0xFF27ae60),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun IncomingOrderCard(
+    order: Order,
+    onAccept: () -> Unit,
+    onReject: () -> Unit,
+    onClick: () -> Unit
+) {
+    var timeRemaining by remember { mutableStateOf(300) } // 5 minutes in seconds
+    
+    LaunchedEffect(Unit) {
+        while (timeRemaining > 0) {
+            delay(1000)
+            timeRemaining--
+        }
+    }
+    
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "New Order Request",
+                    color = Color(0xFFF9A826),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                // Timer
+                Surface(
+                    color = if (timeRemaining < 60) Color(0xFFe74c3c) else Color(0xFFF9A826),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        text = "${timeRemaining / 60}:${(timeRemaining % 60).toString().padStart(2, '0')}",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Service info
+            Text(
+                text = "Service: ${order.serviceId}",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            Text(
+                text = "Location: ${order.customerLocation.address}",
+                color = Color(0xFF9AA0A6),
+                fontSize = 14.sp
+            )
+            
+            Spacer(modifier = Modifier.height(8.dp))
+            
+            Text(
+                text = "Price: ₹${order.pricing.total.toInt()}",
+                color = Color(0xFFF9A826),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            
+            Spacer(modifier = Modifier.height(16.dp))
+            
+            // Action buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onReject,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = Color(0xFFe74c3c),
+                        borderColor = Color(0xFFe74c3c)
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Reject")
+                }
+                
+                Button(
+                    onClick = onAccept,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF27ae60),
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Accept")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun CompletedOrderCard(
+    order: Order,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Order #${order.id.takeLast(6)}",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Text(
+                    text = "Completed • ₹${order.pricing.total.toInt()}",
+                    color = Color(0xFF27ae60),
+                    fontSize = 12.sp
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Text(
+                    text = java.text.SimpleDateFormat("dd MMM, hh:mm a", java.util.Locale.getDefault())
+                        .format(java.util.Date(order.completedAt ?: order.createdAt)),
+                    color = Color(0xFF9AA0A6),
+                    fontSize = 12.sp
+                )
+            }
+            
+            Icon(
+                Icons.Default.KeyboardArrowRight,
+                contentDescription = "View",
+                tint = Color(0xFF9AA0A6)
+            )
+        }
+    }
+}
+
+// Helper functions
+private fun getStatusText(status: OrderStatus): String {
+    return when (status) {
+        OrderStatus.ACCEPTED -> "Accepted"
+        OrderStatus.ON_THE_WAY -> "On the way"
+        OrderStatus.IN_PROGRESS -> "In Progress"
+        OrderStatus.COMPLETED -> "Completed"
+        else -> "Unknown"
+    }
+}
+
+data class ProviderStats(
+    val todayEarnings: Double = 0.0,
+    val todayJobs: Int = 0,
+    val weekEarnings: Double = 0.0,
+    val weekJobs: Int = 0,
+    val monthEarnings: Double = 0.0,
+    val monthJobs: Int = 0
+)

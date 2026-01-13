@@ -1,0 +1,95 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "users": {
+      "$uid": {
+        ".read": "auth != null && ($uid === auth.uid || root.child('users').child(auth.uid).child('role').val() === 'admin')",
+        ".write": "auth != null && ($uid === auth.uid || root.child('users').child(auth.uid).child('role').val() === 'admin')",
+
+        "role": {
+          ".validate": "newData.isString() && (newData.val() === 'customer' || newData.val() === 'provider' || newData.val() === 'admin')"
+        },
+
+        "phone": {
+          ".validate": "newData.isString()"
+        },
+
+        "email": {
+          ".validate": "newData.isString()"
+        }
+      }
+    },
+
+    "providers": {
+      "$providerId": {
+        ".read": "auth != null",
+        ".write": "auth != null && ($providerId === auth.uid || root.child('users').child(auth.uid).child('role').val() === 'admin')",
+
+        "online": {
+          ".validate": "newData.isBoolean()"
+        },
+
+        "rating": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5"
+        }
+      }
+    },
+
+    "services": {
+      "$serviceId": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+
+        "price": {
+          "basePrice": {
+            ".validate": "newData.isNumber() && newData.val() >= 0"
+          }
+        },
+
+        "isActive": {
+          ".validate": "newData.isBoolean()"
+        }
+      }
+    },
+
+    "orders": {
+      "$orderId": {
+        ".read": "auth != null && (data.child('customerId').val() === auth.uid || data.child('providerId').val() === auth.uid || root.child('users').child(auth.uid).child('role').val() === 'admin')",
+
+        ".write": "auth != null && ((!data.exists() && newData.child('customerId').val() === auth.uid) || data.child('customerId').val() === auth.uid || data.child('providerId').val() === auth.uid || root.child('users').child(auth.uid).child('role').val() === 'admin')",
+
+        "status": {
+          ".validate": "newData.isString() && (newData.val() === 'created' || newData.val() === 'assigned' || newData.val() === 'accepted' || newData.val() === 'on_the_way' || newData.val() === 'in_progress' || newData.val() === 'completed' || newData.val() === 'cancelled' || newData.val() === 'disputed')"
+        }
+      }
+    },
+
+    "chats": {
+      "$orderId": {
+        ".read": "auth != null && (root.child('orders').child($orderId).child('customerId').val() === auth.uid || root.child('orders').child($orderId).child('providerId').val() === auth.uid)",
+        ".write": "auth != null && (root.child('orders').child($orderId).child('customerId').val() === auth.uid || root.child('orders').child($orderId).child('providerId').val() === auth.uid)"
+      }
+    },
+
+    "locations": {
+      "$orderId": {
+        ".read": "auth != null && (root.child('orders').child($orderId).child('customerId').val() === auth.uid || root.child('orders').child($orderId).child('providerId').val() === auth.uid)",
+        ".write": "auth != null && root.child('orders').child($orderId).child('providerId').val() === auth.uid"
+      }
+    },
+
+    "notifications": {
+      "$uid": {
+        ".read": "auth != null && $uid === auth.uid",
+        ".write": "auth != null && $uid === auth.uid"
+      }
+    },
+
+    "analytics": {
+      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'",
+      ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'admin'"
+    }
+  }
+}

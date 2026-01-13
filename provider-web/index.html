@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Provider Ops | SmartServiceHub</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/all.min.css">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;500;700&display=swap"
+        rel="stylesheet">
+</head>
+
+<body>
+    <div id="app">
+        <!-- Login Screen -->
+        <section id="login-screen" class="screen auth-screen">
+            <img src="logo.png" alt="SSH Provider Logo" class="provider-logo">
+            <h1>Ops Center</h1>
+            <p class="auth-subtitle">PROVIDER AUTHENTICATION</p>
+
+            <div class="input-group">
+                <input type="email" placeholder="UNIT_ID@SSH" class="input-field">
+            </div>
+            <div class="input-group">
+                <input type="password" placeholder="ACCESS_KEY" class="input-field">
+            </div>
+
+            <button class="btn-login" onclick="navigateTo('dashboard')">INITIATE LINK</button>
+
+            <p style="margin-top: 25px; font-size: 11px; color: #555;">v2.0.4 [ SECURE CONNECTION ]</p>
+        </section>
+
+        <!-- Dashboard Screen -->
+        <section id="dashboard-screen" class="screen hidden">
+            <header>
+                <div class="header-title">
+                    <h2>OPERATIONS</h2>
+                    <p style="font-size: 10px; color: #888;">UNIT: PRO-9122</p>
+                </div>
+                <div class="status-ring">
+                    <div class="status-dot"></div>
+                    <span>ONLINE</span>
+                </div>
+            </header>
+
+            <main>
+                <!-- Earnings -->
+                <div class="earnings-panel">
+                    <span class="earnings-label">ACCUMULATED CREDITS (TODAY)</span>
+                    <div class="earnings-val">₹4,850.00</div>
+                    <div class="earnings-trend"><i class="fas fa-caret-up"></i> +12.5% VS YESTERDAY</div>
+                </div>
+
+                <!-- Resources (Advanced Feature) -->
+                <div class="resource-grid">
+                    <div class="res-card">
+                        <i class="fas fa-battery-three-quarters"></i>
+                        <span>Energy</span>
+                        <span class="val">84%</span>
+                    </div>
+                    <div class="res-card">
+                        <i class="fas fa-star"></i>
+                        <span>Rating</span>
+                        <span class="val">4.95</span>
+                    </div>
+                    <div class="res-card">
+                        <i class="fas fa-tasks"></i>
+                        <span>Jobs</span>
+                        <span class="val">12</span>
+                    </div>
+                </div>
+
+                <!-- Stream -->
+                <div class="stream-header">
+                    <h3>INCIDENT STREAM</h3>
+                    <div class="scanning-text">SCANNING SECTOR 7G</div>
+                </div>
+
+                <div class="job-list">
+                    <!-- Ticket 1 -->
+                    <div class="job-ticket">
+                        <div class="job-info">
+                            <span style="font-size: 8px; color: #FCD12A; font-weight: bold;">[ PRIORITY: HIGH ]</span>
+                            <h4>Deep Cleaning Request</h4>
+                            <p><i class="fas fa-map-marker-alt" style="font-size: 10px;"></i> Sector 4, Highrise Villa
+                            </p>
+                            <button class="btn-accept">ACCEPT TASK</button>
+                        </div>
+                        <div class="job-price">
+                            <span class="amt">₹1,499</span>
+                            <span class="dist">0.8 KM</span>
+                        </div>
+                    </div>
+
+                    <!-- Ticket 2 -->
+                    <div class="job-ticket" style="border-left-color: #888;">
+                        <div class="job-info">
+                            <span style="font-size: 8px; color: #888; font-weight: bold;">[ PRIORITY: NORMAL ]</span>
+                            <h4>AC Filter Cleaning</h4>
+                            <p><i class="fas fa-map-marker-alt" style="font-size: 10px;"></i> Sector 9, Apartment 4B</p>
+                            <button class="btn-accept">ACCEPT TASK</button>
+                        </div>
+                        <div class="job-price">
+                            <span class="amt">₹399</span>
+                            <span class="dist">2.4 KM</span>
+                        </div>
+                    </div>
+                </div>
+            </main>
+
+            <!-- Navigation -->
+            <nav class="provider-nav">
+                <div class="p-nav-item active">
+                    <i class="fas fa-satellite-dish"></i>
+                    <span>Stream</span>
+                </div>
+                <div class="p-nav-item">
+                    <i class="fas fa-chart-line"></i>
+                    <span>Stats</span>
+                </div>
+                <div class="p-nav-item">
+                    <i class="fas fa-wallet"></i>
+                    <span>Vault</span>
+                </div>
+                <div class="p-nav-item">
+                    <i class="fas fa-cog"></i>
+                    <span>Sys</span>
+                </div>
+            </nav>
+        </section>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+
+</html>

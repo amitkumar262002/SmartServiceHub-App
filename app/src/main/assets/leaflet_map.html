@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <style>
+        body { margin: 0; padding: 0; background: #0A0A12; }
+        #map { height: 100vh; width: 100vw; background: #0A0A12; }
+        .leaflet-container { background: #0A0A12 !important; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <script>
+        var map = L.map('map', {
+            zoomControl: false,
+            attributionControl: false
+        }).setView([28.6139, 77.2090], 13);
+
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+            maxZoom: 19
+        }).addTo(map);
+
+        var marker = L.marker([28.6139, 77.2090], {draggable: true}).addTo(map);
+
+        marker.on('dragend', function(event) {
+            var position = marker.getLatLng();
+            if (window.Android) {
+                window.Android.onLocationChanged(position.lat, position.lng);
+            }
+        });
+
+        function setLocation(lat, lng) {
+            var newLatLng = new L.LatLng(lat, lng);
+            marker.setLatLng(newLatLng);
+            map.panTo(newLatLng);
+        }
+
+        map.on('click', function(e) {
+            marker.setLatLng(e.latlng);
+            if (window.Android) {
+                window.Android.onLocationChanged(e.latlng.lat, e.latlng.lng);
+            }
+        });
+    </script>
+</body>
+</html>

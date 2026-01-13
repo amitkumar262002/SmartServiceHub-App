@@ -1,0 +1,27 @@
+{
+    "rules": {
+        "orders": {
+            ".indexOn": [
+                "status",
+                "customerId",
+                "providerId"
+            ],
+            ".read": "auth != null",
+            "$orderId": {
+                ".write": "auth != null && (!data.exists() || data.child('customerId').val() == auth.uid || data.child('providerId').val() == auth.uid || (data.child('status').val() == 'CREATED' && newData.child('providerId').val() == auth.uid))"
+            }
+        },
+        "providers": {
+            "$uid": {
+                ".read": "auth != null",
+                ".write": "auth.uid == $uid"
+            }
+        },
+        "chats": {
+            "$orderId": {
+                ".read": "auth != null && (root.child('orders').child($orderId).child('customerId').val() == auth.uid || root.child('orders').child($orderId).child('providerId').val() == auth.uid)",
+                ".write": "auth != null && (root.child('orders').child($orderId).child('customerId').val() == auth.uid || root.child('orders').child($orderId).child('providerId').val() == auth.uid)"
+            }
+        }
+    }
+}

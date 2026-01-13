@@ -1,0 +1,402 @@
+package com.smartservicehub.shared.chat
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.smartservicehub.data.models.*
+import com.smartservicehub.shared.chat.viewmodel.ChatViewModel
+import androidx.hilt.navigation.compose.hiltViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(
+    orderId: String,
+    onBack: () -> Unit,
+    onCall: () -> Unit,
+    viewModel: ChatViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val listState = rememberLazyListState()
+    val configuration = LocalConfiguration.current
+    val screenHeight = configuration.screenHeightDp.dp
+
+    LaunchedEffect(uiState.messages) {
+        if (uiState.messages.isNotEmpty()) {
+            listState.animateScrollToItem(uiState.messages.size - 1)
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = Color(0xFF0B0F14)
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            // Header
+            ChatHeader(
+                chatRoom = uiState.chatRoom,
+                onBack = onBack,
+                onCall = onCall
+            )
+            
+            // Messages list
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
+                if (uiState.isLoading) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = Color(0xFFF9A826))
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(uiState.messages) { message ->
+                            ChatMessageItem(
+                                message = message,
+                                isOwnMessage = message.senderId == viewModel.currentUserId,
+                                onImageClick = { imageUrl ->
+                                    // Handle image click
+                                },
+                                onPdfClick = { pdfUrl ->
+                                    // Handle PDF click
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            
+            // Message input
+            ChatInput(
+                message = uiState.currentMessage,
+                onMessageChange = viewModel::updateMessage,
+                onSend = viewModel::sendMessage,
+                onAttachImage = viewModel::attachImage,
+                onAttachPdf = viewModel::attachPdf,
+                isSending = uiState.isSending
+            )
+        }
+    }
+}
+
+@Composable
+fun ChatHeader(
+    chatRoom: ChatRoom?,
+    onBack: () -> Unit,
+    onCall: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White
+                )
+            }
+            
+            Spacer(modifier = Modifier.width(12.dp))
+            
+            // Avatar
+            Surface(
+                modifier = Modifier.size(40.dp),
+                shape = CircleShape,
+                color = Color(0xFFF9A826).copy(alpha = 0.2f)
+            ) {
+                Icon(
+                    Icons.Default.Person,
+                    contentDescription = "User",
+                    tint = Color(0xFFF9A826),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            
+            Spacer(modifier = Modifier.width(12.dp))
+            
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = chatRoom?.participants?.find { it.userId != "current" }?.name ?: "Customer",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Spacer(modifier = Modifier.height(2.dp))
+                
+                Text(
+                    text = if (chatRoom?.participants?.find { it.userId != "current" }?.isOnline == true) "Online" else "Offline",
+                    color = if (chatRoom?.participants?.find { it.userId != "current" }?.isOnline == true) Color(0xFF27ae60) else Color(0xFF9AA0A6),
+                    fontSize = 12.sp
+                )
+            }
+            
+            IconButton(onClick = onCall) {
+                Icon(
+                    Icons.Default.Call,
+                    contentDescription = "Call",
+                    tint = Color(0xFFF9A826)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ChatMessageItem(
+    message: ChatMessage,
+    isOwnMessage: Boolean,
+    onImageClick: (String) -> Unit,
+    onPdfClick: (String) -> Unit
+) {
+    val backgroundColor = if (isOwnMessage) Color(0xFFF9A826) else Color(0xFF121821)
+    val textColor = if (isOwnMessage) Color.Black else Color.White
+    val alignment = if (isOwnMessage) Alignment.End else Alignment.Start
+    
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isOwnMessage) Arrangement.End else Arrangement.Start
+    ) {
+        Column(
+            modifier = Modifier.widthIn(max = 280.dp),
+            horizontalAlignment = alignment
+        ) {
+            Card(
+                modifier = Modifier.clip(RoundedCornerShape(16.dp)),
+                colors = CardDefaults.cardColors(
+                    containerColor = backgroundColor
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp)
+                ) {
+                    when (message.type) {
+                        MessageType.TEXT -> {
+                            Text(
+                                text = message.content,
+                                color = textColor,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        MessageType.IMAGE -> {
+                            Box(
+                                modifier = Modifier
+                                    .height(200.dp)
+                                    .fillMaxWidth()
+                                    .background(Color.Gray)
+                                    .clickable { onImageClick(message.mediaUrl) }
+                            ) {
+                                // Image would be loaded here
+                                Icon(
+                                    Icons.Default.Image,
+                                    contentDescription = "Image",
+                                    tint = Color.White,
+                                    modifier = Modifier.align(Alignment.Center)
+                                )
+                            }
+                        }
+                        MessageType.PDF -> {
+                            Row(
+                                modifier = Modifier
+                                    .clickable { onPdfClick(message.mediaUrl) }
+                                    .padding(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.PictureAsPdf,
+                                    contentDescription = "PDF",
+                                    tint = textColor
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = message.mediaName,
+                                        color = textColor,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "${message.mediaSize / 1024} KB",
+                                        color = textColor.copy(alpha = 0.7f),
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                        MessageType.LOCATION -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.LocationOn,
+                                    contentDescription = "Location",
+                                    tint = textColor
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = message.content,
+                                    color = textColor,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                        else -> {
+                            Text(
+                                text = message.content,
+                                color = textColor,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
+                }
+            }
+            
+            Spacer(modifier = Modifier.height(4.dp))
+            
+            Text(
+                text = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault())
+                    .format(java.util.Date(message.timestamp)),
+                color = Color(0xFF9AA0A6),
+                fontSize = 10.sp,
+                modifier = Modifier.align(alignment)
+            )
+        }
+    }
+}
+
+@Composable
+fun ChatInput(
+    message: String,
+    onMessageChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onAttachImage: () -> Unit,
+    onAttachPdf: () -> Unit,
+    isSending: Boolean
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(25.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Attach button
+            IconButton(
+                onClick = { /* Show attachment options */ },
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    Icons.Default.AttachFile,
+                    contentDescription = "Attach",
+                    tint = Color(0xFF9AA0A6),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            
+            // Message input
+            TextField(
+                value = message,
+                onValueChange = onMessageChange,
+                modifier = Modifier.weight(1f),
+                placeholder = {
+                    Text(
+                        "Type a message...",
+                        color = Color(0xFF9AA0A6)
+                    )
+                },
+                colors = TextFieldDefaults.colors(
+                    unfocusedContainerColor = Color.Transparent,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedTextColor = Color.White,
+                    focusedTextColor = Color.White,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent
+                ),
+                singleLine = true
+            )
+            
+            Spacer(modifier = Modifier.width(8.dp))
+            
+            // Send button
+            IconButton(
+                onClick = onSend,
+                enabled = message.isNotBlank() && !isSending,
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(
+                        if (message.isNotBlank() && !isSending) Color(0xFFF9A826) else Color(0xFF9AA0A6),
+                        CircleShape
+                    )
+            ) {
+                if (isSending) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                } else {
+                    Icon(
+                        Icons.Default.Send,
+                        contentDescription = "Send",
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+    }
+}

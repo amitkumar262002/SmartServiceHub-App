@@ -1,0 +1,725 @@
+package com.smartservicehub.customer.screens
+
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.firebase.firestore.GeoPoint
+import com.smartservicehub.customer.viewmodel.CustomerViewModel
+import com.smartservicehub.data.models.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CustomerHomeScreen(
+    viewModel: CustomerViewModel = hiltViewModel(),
+    onNavigateToMap: () -> Unit,
+    onNavigateToChat: (String) -> Unit,
+    onNavigateToOrders: () -> Unit,
+    onNavigateToProfile: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val services by viewModel.services.collectAsStateWithLifecycle()
+    val orders by viewModel.orders.collectAsStateWithLifecycle()
+    
+    var selectedService by remember { mutableStateOf<Service?>(null) }
+    var showOrderDialog by remember { mutableStateOf(false) }
+    var selectedLocation by remember { mutableStateOf<GeoPoint?>(null) }
+    var orderDescription by remember { mutableStateOf("") }
+    var selectedAddress by remember { mutableStateOf("") }
+    
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("SmartService Hub") },
+                actions = {
+                    IconButton(onClick = onNavigateToProfile) {
+                        Icon(Icons.Default.Person, contentDescription = "Profile")
+                    }
+                    IconButton(onClick = onNavigateToOrders) {
+                        BadgeBox(
+                            badgeContent = {
+                                val pendingOrders = orders.count { it.status == OrderStatus.PENDING }
+                                if (pendingOrders > 0) {
+                                    Text(text = pendingOrders.toString())
+                                }
+                            }
+                        ) {
+                            Icon(Icons.Default.ShoppingCart, contentDescription = "Orders")
+                        }
+                    }
+                }
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = onNavigateToMap,
+                containerColor = MaterialTheme.colorScheme.primary
+            ) {
+                Icon(Icons.Default.Map, contentDescription = "Select Location")
+            }
+        }
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Welcome Section
+            item {
+                WelcomeSection(currentUser = currentUser)
+            }
+            
+            // Quick Actions
+            item {
+                QuickActionsSection(
+                    onNavigateToMap = onNavigateToMap,
+                    onNavigateToOrders = onNavigateToOrders,
+                    pendingOrdersCount = orders.count { it.status == OrderStatus.PENDING }
+                )
+            }
+            
+            // Services Section
+            item {
+                Text(
+                    text = "Services",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            
+            item {
+                ServicesGrid(
+                    services = services,
+                    onServiceSelected = { service ->
+                        selectedService = service
+                        showOrderDialog = true
+                    }
+                )
+            }
+            
+            // Recent Orders
+            item {
+                Text(
+                    text = "Recent Orders",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            
+            item {
+                RecentOrdersSection(
+                    orders = orders.take(5),
+                    onOrderClicked = { order ->
+                        viewModel.selectOrder(order)
+                    },
+                    onNavigateToChat = onNavigateToChat
+                )
+            }
+        }
+    }
+    
+    // Order Creation Dialog
+    if (showOrderDialog && selectedService != null) {
+        OrderCreationDialog(
+            service = selectedService!!,
+            selectedLocation = selectedLocation,
+            selectedAddress = selectedAddress,
+            description = orderDescription,
+            onLocationSelected = { location, address ->
+                selectedLocation = location
+                selectedAddress = address
+            },
+            onDescriptionChanged = { orderDescription = it },
+            onDismiss = { showOrderDialog = false },
+            onConfirm = {
+                if (selectedLocation != null) {
+                    viewModel.createOrder(
+                        serviceType = selectedService!!.name,
+                        location = selectedLocation!!,
+                        address = selectedAddress,
+                        description = orderDescription,
+                        price = selectedService!!.basePrice
+                    )
+                    showOrderDialog = false
+                    selectedService = null
+                    selectedLocation = null
+                    orderDescription = ""
+                    selectedAddress = ""
+                }
+            }
+        )
+    }
+    
+    // Loading and Error Handling
+    if (uiState.isLoading) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+    }
+    
+    uiState.error?.let { error ->
+        LaunchedEffect(error) {
+            // Show error message (you can use a snackbar here)
+            viewModel.clearError()
+        }
+    }
+    
+    uiState.message?.let { message ->
+        LaunchedEffect(message) {
+            // Show success message (you can use a snackbar here)
+            viewModel.clearMessage()
+        }
+    }
+}
+
+@Composable
+fun WelcomeSection(
+    currentUser: User?
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Welcome back, ${currentUser?.name ?: "Guest"}!",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "What service do you need today?",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+fun QuickActionsSection(
+    onNavigateToMap: () -> Unit,
+    onNavigateToOrders: () -> Unit,
+    pendingOrdersCount: Int
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            QuickActionCard(
+                title = "Book Service",
+                icon = Icons.Default.Add,
+                color = MaterialTheme.colorScheme.primary,
+                onClick = onNavigateToMap
+            )
+        }
+        item {
+            QuickActionCard(
+                title = "My Orders",
+                icon = Icons.Default.List,
+                color = MaterialTheme.colorScheme.secondary,
+                onClick = onNavigateToOrders
+            )
+        }
+        item {
+            QuickActionCard(
+                title = "Pending",
+                icon = Icons.Default.Pending,
+                color = MaterialTheme.colorScheme.tertiary,
+                badge = if (pendingOrdersCount > 0) pendingOrdersCount.toString() else null,
+                onClick = onNavigateToOrders
+            )
+        }
+    }
+}
+
+@Composable
+fun QuickActionCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    color: Color,
+    badge: String? = null,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.size(120.dp, 80.dp)
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                BadgeBox(badgeContent = {
+                    badge?.let {
+                        Text(it)
+                    }
+                }) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = color,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = color
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ServicesGrid(
+    services: List<Service>,
+    onServiceSelected: (Service) -> Unit
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        items(services) { service ->
+            ServiceCard(
+                service = service,
+                onClick = { onServiceSelected(service) }
+            )
+        }
+    }
+}
+
+@Composable
+fun ServiceCard(
+    service: Service,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier
+            .width(150.dp)
+            .height(180.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = service.icon,
+                style = MaterialTheme.typography.headlineMedium
+            )
+            
+            Text(
+                text = service.name,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+            
+            Text(
+                text = "₹${service.basePrice.toInt()}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Star,
+                    contentDescription = "Rating",
+                    tint = Color.Yellow,
+                    modifier = Modifier.size(12.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = service.rating.toString(),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun RecentOrdersSection(
+    orders: List<Order>,
+    onOrderClicked: (Order) -> Unit,
+    onNavigateToChat: (String) -> Unit
+) {
+    if (orders.isEmpty()) {
+        Card(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Loading...",
+                        color = Color.White
+                    )
+                }
+            }
+            
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Text(
+                    text = service.name,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2
+                )
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = "Rating",
+                        tint = Color(0xFFFFD700),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${service.rating} (${service.totalReviews})",
+                        color = Color(0xFF9AA0A6),
+                        fontSize = 12.sp
+                    )
+                }
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "₹${service.price.basePrice.toInt()}",
+                        color = Color(0xFFF9A826),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    
+                    Button(
+                        onClick = { onBookingClick(service) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFF9A826),
+                            contentColor = Color.Black
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = "Book",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun RecentOrdersSection(
+    orders: List<Order>,
+    onOrderClick: (String) -> Unit,
+    onChatClick: (String) -> Unit
+) {
+    Column(
+        modifier = Modifier.padding(16.dp)
+    ) {
+        Text(
+            text = "Recent Orders",
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 16.dp)
+        )
+        
+        orders.take(3).forEach { order ->
+            RecentOrderCard(
+                order = order,
+                onClick = { onOrderClick(order.id) },
+                onChatClick = { onChatClick(order.id) }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+fun RecentOrderCard(
+    order: Order,
+    onClick: () -> Unit,
+    onChatClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Order #${order.id.takeLast(6)}",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Text(
+                    text = getStatusText(order.status),
+                    color = getStatusColor(order.status),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Text(
+                    text = "₹${order.pricing.total.toInt()}",
+                    color = Color(0xFFF9A826),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = onChatClick,
+                    modifier = Modifier
+                        .background(
+                            Color(0xFFF9A826).copy(alpha = 0.2f),
+                            RoundedCornerShape(8.dp)
+                        )
+                ) {
+                    Icon(
+                        Icons.Default.Chat,
+                        contentDescription = "Chat",
+                        tint = Color(0xFFF9A826),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                
+                Icon(
+                    Icons.Default.KeyboardArrowRight,
+                    contentDescription = "View",
+                    tint = Color(0xFF9AA0A6)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun PopularServicesSection(
+    services: List<Service>,
+    onServiceClick: (Service) -> Unit,
+    onBookingClick: (Service) -> Unit
+) {
+    Column(
+        modifier = Modifier.padding(16.dp)
+    ) {
+        Text(
+            text = "Popular Services",
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 16.dp)
+        )
+        
+        services.forEach { service ->
+            PopularServiceItem(
+                service = service,
+                onServiceClick = onServiceClick,
+                onBookingClick = onBookingClick
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+fun PopularServiceItem(
+    service: Service,
+    onServiceClick: (Service) -> Unit,
+    onBookingClick: (Service) -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onServiceClick(service) },
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF121821)
+        ),
+        shape = RoundedCornerShape(16.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(60.dp),
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFFF9A826).copy(alpha = 0.2f)
+            ) {
+                Icon(
+                    Icons.Default.HomeRepairService,
+                    contentDescription = service.name,
+                    tint = Color(0xFFF9A826),
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+            
+            Spacer(modifier = Modifier.width(16.dp))
+            
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = service.name,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Default.Star,
+                        contentDescription = "Rating",
+                        tint = Color(0xFFFFD700),
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "${service.rating} (${service.totalReviews})",
+                        color = Color(0xFF9AA0A6),
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            
+            Column {
+                Text(
+                    text = "₹${service.price.basePrice.toInt()}",
+                    color = Color(0xFFF9A826),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Spacer(modifier = Modifier.height(4.dp))
+                
+                Button(
+                    onClick = { onBookingClick(service) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFF9A826),
+                        contentColor = Color.Black
+                    ),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = "Book",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
+
+// Helper functions
+private fun getStatusText(status: OrderStatus): String {
+    return when (status) {
+        OrderStatus.CREATED -> "Created"
+        OrderStatus.ASSIGNED -> "Assigned"
+        OrderStatus.ACCEPTED -> "Accepted"
+        OrderStatus.ON_THE_WAY -> "On the way"
+        OrderStatus.IN_PROGRESS -> "In Progress"
+        OrderStatus.COMPLETED -> "Completed"
+        OrderStatus.CANCELLED -> "Cancelled"
+        OrderStatus.DISPUTED -> "Disputed"
+    }
+}
+
+private fun getStatusColor(status: OrderStatus): Color {
+    return when (status) {
+        OrderStatus.CREATED -> Color(0xFF9AA0A6)
+        OrderStatus.ASSIGNED -> Color(0xFFF9A826)
+        OrderStatus.ACCEPTED -> Color(0xFF2196F3)
+        OrderStatus.ON_THE_WAY -> Color(0xFF9C27B0)
+        OrderStatus.IN_PROGRESS -> Color(0xFF00BCD4)
+        OrderStatus.COMPLETED -> Color(0xFF27ae60)
+        OrderStatus.CANCELLED -> Color(0xFFe74c3c)
+        OrderStatus.DISPUTED -> Color(0xFFFF9800)
+    }
+}

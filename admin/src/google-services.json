@@ -1,0 +1,34 @@
+{
+  "project_info": {
+    "project_number": "954904583700",
+    "project_id": "smartservicehub-d6fe6",
+    "storage_bucket": "smartservicehub-d6fe6.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:954904583700:android:6dc5be8570c9c647b7440e",
+        "android_client_info": {
+          "package_name": "com.smartservicehub.admin"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "954904583700-0pje7of8ksu6mveat2n0stt4i7acvge8.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDjSez732ZZST33wUv0LMLm6BoHHmJ7daaw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

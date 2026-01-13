@@ -1,0 +1,56 @@
+{
+    "rules": {
+        ".read": "auth != null",
+        ".write": "auth != null",
+        "users": {
+            "$uid": {
+                ".read": "auth != null",
+                ".write": "$uid === auth.uid"
+            }
+        },
+        "providers": {
+            ".indexOn": [
+                "status",
+                "serviceType"
+            ],
+            "$uid": {
+                ".read": "auth != null",
+                ".write": "$uid === auth.uid"
+            }
+        },
+        "orders": {
+            ".indexOn": [
+                "customerId",
+                "providerId",
+                "status",
+                "createdAt"
+            ],
+            "$orderId": {
+                ".read": "auth != null",
+                ".write": "auth != null"
+            }
+        },
+        "chats": {
+            "$chatId": {
+                ".read": "auth != null",
+                ".write": "auth != null",
+                "messages": {
+                    ".indexOn": [
+                        "timestamp"
+                    ]
+                }
+            }
+        },
+        "notifications": {
+            "$uid": {
+                ".read": "$uid === auth.uid",
+                ".write": "auth != null"
+            }
+        },
+        "locations": {
+            ".indexOn": [
+                "geopoint"
+            ]
+        }
+    }
+}

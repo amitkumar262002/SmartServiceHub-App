@@ -1,0 +1,437 @@
+package com.smartservicehub.customer.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.GeoPoint
+import com.smartservicehub.data.models.*
+import com.smartservicehub.data.repository.*
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class CustomerViewModel @Inject constructor(
+    private val authRepository: AuthRepository,
+    private val userRepository: UserRepository,
+    private val orderRepository: OrderRepository,
+    private val chatRepository: ChatRepository,
+    private val locationRepository: LocationRepository
+) : ViewModel() {
+    
+    private val _uiState = MutableStateFlow(CustomerUiState())
+    val uiState: StateFlow<CustomerUiState> = _uiState.asStateFlow()
+    
+    private val _currentUser = MutableStateFlow<User?>(null)
+    val currentUser: StateFlow<User?> = _currentUser.asStateFlow()
+    
+    private val _orders = MutableStateFlow<List<Order>>(emptyList())
+    val orders: StateFlow<List<Order>> = _orders.asStateFlow()
+    
+    private val _services = MutableStateFlow<List<Service>>(emptyList())
+    val services: StateFlow<List<Service>> = _services.asStateFlow()
+    
+    private val _selectedOrder = MutableStateFlow<Order?>(null)
+    val selectedOrder: StateFlow<Order?> = _selectedOrder.asStateFlow()
+    
+    init {
+        loadCurrentUser()
+        observeOrders()
+        loadServices()
+    }
+    
+    private fun loadCurrentUser() {
+        viewModelScope.launch {
+            val userId = authRepository.getCurrentUserId()
+            if (userId != null) {
+                userRepository.getUserFlow(userId).collect { user ->
+                    _currentUser.value = user
+                }
+            }
+        }
+    }
+    
+    private fun observeOrders() {
+        viewModelScope.launch {
+            val userId = authRepository.getCurrentUserId()
+            if (userId != null) {
+                orderRepository.getCustomerOrdersFlow(userId).collect { orders ->
+                    _orders.value = orders
+                }
+            }
+        }
+    }
+    
+    private fun loadServices() {
+        viewModelScope.launch {
+            // Load services from repository or use mock data
+            _services.value = getMockServices()
+        }
+    }
+    
+    // Authentication
+    fun signUp(name: String, email: String, phone: String, password: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            
+            try {
+                val authResult = authRepository.signUp(email, password)
+                if (authResult.isSuccess) {
+                    val userId = authResult.getOrNull()
+                    if (userId != null) {
+                        val user = User(
+                            userId = userId,
+                            name = name,
+                            email = email,
+                            phone = phone,
+                            role = UserRole.CUSTOMER
+                        )
+                        val createResult = userRepository.createUser(user)
+                        if (createResult.isSuccess) {
+                            _uiState.update { 
+                                it.copy(
+                                    isLoading = false,
+                                    message = "Account created successfully"
+                                )
+                            }
+                        } else {
+                            _uiState.update { 
+                                it.copy(
+                                    isLoading = false,
+                                    error = "Failed to create user profile"
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            error = authResult.exceptionOrNull()?.message ?: "Signup failed"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        isLoading = false,
+                        error = e.message ?: "Unknown error occurred"
+                    )
+                }
+            }
+        }
+    }
+    
+    fun signIn(email: String, password: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            
+            try {
+                val result = authRepository.signIn(email, password)
+                if (result.isSuccess) {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            message = "Signed in successfully"
+                        )
+                    }
+                } else {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            error = result.exceptionOrNull()?.message ?: "Sign in failed"
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        isLoading = false,
+                        error = e.message ?: "Unknown error occurred"
+                    )
+                }
+            }
+        }
+    }
+    
+    fun signOut() {
+        authRepository.signOut()
+        _currentUser.value = null
+        _orders.value = emptyList()
+    }
+    
+    // Order Management
+    fun createOrder(
+        serviceType: String,
+        location: GeoPoint,
+        address: String,
+        description: String,
+        price: Double
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            
+            val userId = authRepository.getCurrentUserId()
+            val user = _currentUser.value
+            
+            if (userId != null && user != null) {
+                val order = Order(
+                    customerId = userId,
+                    serviceType = serviceType,
+                    customerLocation = location,
+                    pickupAddress = address,
+                    price = price,
+                    customerName = user.name,
+                    customerPhone = user.phone,
+                    status = OrderStatus.PENDING
+                )
+                
+                try {
+                    val result = orderRepository.createOrder(order)
+                    if (result.isSuccess) {
+                        val orderId = result.getOrNull()
+                        _uiState.update { 
+                            it.copy(
+                                isLoading = false,
+                                message = "Order created successfully"
+                            )
+                        }
+                        
+                        // Create chat room for the order
+                        createChatRoom(orderId ?: "", userId)
+                    } else {
+                        _uiState.update { 
+                            it.copy(
+                                isLoading = false,
+                                error = "Failed to create order"
+                            )
+                        }
+                    }
+                } catch (e: Exception) {
+                    _uiState.update { 
+                        it.copy(
+                            isLoading = false,
+                            error = e.message ?: "Failed to create order"
+                        )
+                    }
+                }
+            } else {
+                _uiState.update { 
+                    it.copy(
+                        isLoading = false,
+                        error = "User not logged in"
+                    )
+                }
+            }
+        }
+    }
+    
+    fun cancelOrder(orderId: String, reason: String = "") {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, error = null) }
+            
+            try {
+                val userId = authRepository.getCurrentUserId()
+                if (userId != null) {
+                    val result = orderRepository.cancelOrder(orderId, userId, reason)
+                    if (result.isSuccess) {
+                        _uiState.update { 
+                            it.copy(
+                                isLoading = false,
+                                message = "Order cancelled successfully"
+                            )
+                        }
+                    } else {
+                        _uiState.update { 
+                            it.copy(
+                                isLoading = false,
+                                error = "Failed to cancel order"
+                            )
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        isLoading = false,
+                        error = e.message ?: "Failed to cancel order"
+                    )
+                }
+            }
+        }
+    }
+    
+    fun selectOrder(order: Order) {
+        _selectedOrder.value = order
+    }
+    
+    // Chat functionality
+    private fun createChatRoom(orderId: String, customerId: String) {
+        viewModelScope.launch {
+            try {
+                val chatRoom = ChatRoom(
+                    orderId = orderId,
+                    participants = mapOf(customerId to UserRole.CUSTOMER),
+                    isActive = true
+                )
+                chatRepository.createChatRoom(chatRoom)
+            } catch (e: Exception) {
+                // Handle error
+            }
+        }
+    }
+    
+    fun sendMessage(orderId: String, message: String) {
+        viewModelScope.launch {
+            try {
+                val userId = authRepository.getCurrentUserId()
+                val order = _orders.value.find { it.orderId == orderId }
+                
+                if (userId != null && order != null) {
+                    val chatMessage = ChatMessage(
+                        orderId = orderId,
+                        senderId = userId,
+                        senderRole = UserRole.CUSTOMER,
+                        receiverId = order.providerId,
+                        type = MessageType.TEXT,
+                        content = message
+                    )
+                    chatRepository.sendMessage(chatMessage)
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(error = "Failed to send message")
+                }
+            }
+        }
+    }
+    
+    // Location tracking
+    fun trackProviderLocation(orderId: String): Flow<GeoPoint?> {
+        return orderRepository.getOrderFlow(orderId).map { order ->
+            order?.providerLocation
+        }
+    }
+    
+    // Utility functions
+    fun clearError() {
+        _uiState.update { it.copy(error = null) }
+    }
+    
+    fun clearMessage() {
+        _uiState.update { it.copy(message = null) }
+    }
+    
+    // Mock data for development
+    private fun getMockServices(): List<Service> {
+        return listOf(
+            Service(
+                serviceId = "1",
+                name = "Plumbing",
+                description = "Professional plumbing services",
+                category = "Home Services",
+                icon = "",
+                basePrice = 500.0,
+                pricePerHour = 200.0,
+                estimatedDuration = 60,
+                rating = 4.5,
+                totalBookings = 150
+            ),
+            Service(
+                serviceId = "2",
+                name = "Electrical",
+                description = "Electrical repair and installation",
+                category = "Home Services",
+                icon = "",
+                basePrice = 600.0,
+                pricePerHour = 250.0,
+                estimatedDuration = 90,
+                rating = 4.7,
+                totalBookings = 200
+            ),
+            Service(
+                serviceId = "3",
+                name = "Cleaning",
+                description = "Professional cleaning services",
+                category = "Home Services",
+                icon = "",
+                basePrice = 300.0,
+                pricePerHour = 150.0,
+                estimatedDuration = 120,
+                rating = 4.3,
+                totalBookings = 300
+            ),
+            Service(
+                serviceId = "4",
+                name = "Carpentry",
+                description = "Woodwork and furniture repair",
+                category = "Home Services",
+                icon = "",
+                basePrice = 800.0,
+                pricePerHour = 300.0,
+                estimatedDuration = 180,
+                rating = 4.6,
+                totalBookings = 100
+            ),
+            Service(
+                serviceId = "5",
+                name = "Painting",
+                description = "Interior and exterior painting",
+                category = "Home Services",
+                icon = "",
+                basePrice = 1000.0,
+                pricePerHour = 200.0,
+                estimatedDuration = 240,
+                rating = 4.4,
+                totalBookings = 80
+            )
+        )
+    }
+}
+
+data class CustomerUiState(
+    val availableServices: List<ServiceCategory> = listOf(
+        ServiceCategory(
+            id = "cleaning",
+            name = "Cleaning",
+            icon = "cleaning",
+            description = "Professional cleaning services"
+        ),
+        ServiceCategory(
+            id = "plumbing",
+            name = "Plumbing",
+            icon = "plumbing",
+            description = "Expert plumbing solutions"
+        ),
+        ServiceCategory(
+            id = "electrical",
+            name = "Electrical",
+            icon = "electrical",
+            description = "Electrical installation and repair"
+        ),
+        ServiceCategory(
+            id = "ac",
+            name = "AC Service",
+            icon = "ac",
+            description = "Air conditioning repair & maintenance"
+        ),
+        ServiceCategory(
+            id = "carpentry",
+            name = "Carpentry",
+            icon = "carpentry",
+            description = "Custom woodwork and furniture"
+        ),
+        ServiceCategory(
+            id = "painting",
+            name = "Painting",
+            icon = "painting",
+            description = "Professional painting services"
+        )
+    ),
+    val selectedCategory: ServiceCategory? = null,
+    val searchQuery: String = "",
+    val isVoiceSearchActive: Boolean = false,
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val lastCreatedOrderId: String? = null
+)

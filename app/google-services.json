@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "954904583700",
+    "firebase_url": "https://smartservicehub-d6fe6-default-rtdb.firebaseio.com",
+    "project_id": "smartservicehub-d6fe6",
+    "storage_bucket": "smartservicehub-d6fe6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:954904583700:android:6b1e7b7b3b7a1c34a81101",
+        "android_client_info": {
+          "package_name": "com.smartservicehub"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "954904583700-rkp987rjhbgfdnqjljqrrqf8snk25dpc.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDxTzRNSBMNP1txOdCV-VYxY-2wPqV8aEU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "954904583700-rkp987rjhbgfdnqjljqrrqf8snk25dpc.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

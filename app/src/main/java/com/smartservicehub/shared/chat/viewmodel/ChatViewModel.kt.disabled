@@ -1,0 +1,222 @@
+package com.smartservicehub.shared.chat.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.smartservicehub.data.models.*
+import com.smartservicehub.data.repository.FirebaseRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class ChatViewModel @Inject constructor(
+    private val repository: FirebaseRepository
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(ChatUiState())
+    val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    val currentUserId: String
+        get() = repository.getCurrentUser() ?: ""
+
+    fun loadChatRoom(orderId: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            
+            // Load chat messages
+            repository.getChatMessages(orderId).collect { messages ->
+                _uiState.update { 
+                    it.copy(
+                        messages = messages,
+                        isLoading = false
+                    )
+                }
+            }
+            
+            // Load chat room info
+            loadChatRoomInfo(orderId)
+        }
+    }
+
+    private fun loadChatRoomInfo(orderId: String) {
+        viewModelScope.launch {
+            try {
+                val chatRoomRef = repository.database.getReference("chatRooms").child(orderId)
+                chatRoomRef.get().await().let { snapshot ->
+                    val chatRoom = snapshot.getValue(ChatRoom::class.java)
+                    _uiState.update { it.copy(chatRoom = chatRoom) }
+                }
+            } catch (e: Exception) {
+                _uiState.update { 
+                    it.copy(
+                        error = e.message,
+                        isLoading = false
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateMessage(message: String) {
+        _uiState.update { it.copy(currentMessage = message) }
+    }
+
+    fun sendMessage() {
+        val message = _uiState.value.currentMessage.trim()
+        if (message.isEmpty()) return
+        
+        val chatRoom = _uiState.value.chatRoom ?: return
+        val orderId = chatRoom.orderId
+        
+        viewModelScope.launch {
+            val chatMessage = ChatMessage(
+                orderId = orderId,
+                senderId = currentUserId,
+                senderName = "You", // Would get from user profile
+                senderRole = UserRole.CUSTOMER, // Would get from user profile
+                type = MessageType.TEXT,
+                content = message,
+                timestamp = System.currentTimeMillis()
+            )
+            
+            repository.sendMessage(chatMessage).fold(
+                onSuccess = { messageId ->
+                    _uiState.update { 
+                        it.copy(
+                            currentMessage = "",
+                            isSending = false
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    _uiState.update { 
+                        it.copy(
+                            error = error.message,
+                            isSending = false
+                        )
+                    }
+                }
+            )
+            
+            _uiState.update { it.copy(isSending = true) }
+        }
+    }
+
+    fun attachImage() {
+        // Implement image attachment
+        // This would open gallery/camera picker
+        viewModelScope.launch {
+            // For now, simulate image upload
+            val chatRoom = _uiState.value.chatRoom ?: return
+            val orderId = chatRoom.orderId
+            
+            val mediaUpload = MediaUpload(
+                fileName = "image_${System.currentTimeMillis()}.jpg",
+                fileType = MediaType.IMAGE,
+                fileSize = 1024 * 1024, // 1MB
+                mimeType = "image/jpeg",
+                uploadedBy = currentUserId,
+                status = UploadStatus.COMPLETED,
+                downloadUrl = "https://example.com/image.jpg" // Would get from Firebase Storage
+            )
+            
+            repository.uploadMedia(mediaUpload).fold(
+                onSuccess = { mediaId ->
+                    val chatMessage = ChatMessage(
+                        orderId = orderId,
+                        senderId = currentUserId,
+                        senderName = "You",
+                        senderRole = UserRole.CUSTOMER,
+                        type = MessageType.IMAGE,
+                        mediaUrl = mediaUpload.downloadUrl,
+                        mediaName = mediaUpload.fileName,
+                        mediaSize = mediaUpload.fileSize,
+                        mediaType = mediaUpload.mimeType,
+                        timestamp = System.currentTimeMillis()
+                    )
+                    
+                    repository.sendMessage(chatMessage)
+                },
+                onFailure = { error ->
+                    _uiState.update { 
+                        it.copy(error = error.message)
+                    }
+                }
+            )
+        }
+    }
+
+    fun attachPdf() {
+        // Implement PDF attachment
+        // This would open file picker
+        viewModelScope.launch {
+            val chatRoom = _uiState.value.chatRoom ?: return
+            val orderId = chatRoom.orderId
+            
+            val mediaUpload = MediaUpload(
+                fileName = "document_${System.currentTimeMillis()}.pdf",
+                fileType = MediaType.PDF,
+                fileSize = 2 * 1024 * 1024, // 2MB
+                mimeType = "application/pdf",
+                uploadedBy = currentUserId,
+                status = UploadStatus.COMPLETED,
+                downloadUrl = "https://example.com/document.pdf" // Would get from Firebase Storage
+            )
+            
+            repository.uploadMedia(mediaUpload).fold(
+                onSuccess = { mediaId ->
+                    val chatMessage = ChatMessage(
+                        orderId = orderId,
+                        senderId = currentUserId,
+                        senderName = "You",
+                        senderRole = UserRole.CUSTOMER,
+                        type = MessageType.PDF,
+                        mediaUrl = mediaUpload.downloadUrl,
+                        mediaName = mediaUpload.fileName,
+                        mediaSize = mediaUpload.fileSize,
+                        mediaType = mediaUpload.mimeType,
+                        timestamp = System.currentTimeMillis()
+                    )
+                    
+                    repository.sendMessage(chatMessage)
+                },
+                onFailure = { error ->
+                    _uiState.update { 
+                        it.copy(error = error.message)
+                    }
+                }
+            )
+        }
+    }
+
+    fun markMessageAsSeen(messageId: String) {
+        viewModelScope.launch {
+            val chatRoom = _uiState.value.chatRoom ?: return
+            val orderId = chatRoom.orderId
+            
+            try {
+                val messageRef = repository.database.getReference("chats").child(orderId).child(messageId)
+                messageRef.updateChildren(mapOf(
+                    "seen" to true,
+                    "seenAt" to System.currentTimeMillis()
+                )).await()
+            } catch (e: Exception) {
+                // Handle error
+            }
+        }
+    }
+
+    fun clearError() {
+        _uiState.update { it.copy(error = null) }
+    }
+}
+
+data class ChatUiState(
+    val messages: List<ChatMessage> = emptyList(),
+    val chatRoom: ChatRoom? = null,
+    val currentMessage: String = "",
+    val isLoading: Boolean = false,
+    val isSending: Boolean = false,
+    val error: String? = null
+)

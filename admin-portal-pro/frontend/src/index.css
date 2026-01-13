@@ -1,0 +1,42 @@
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+    body {
+        @apply bg-cyber-black text-white font-rajdhani overflow-hidden;
+    }
+}
+
+@layer components {
+    .panel {
+        @apply bg-cyber-dark border border-cyber-border rounded-xl;
+    }
+
+    .neon-text {
+        @apply text-cyber-yellow drop-shadow-[0_0_5px_rgba(252, 209, 42, 0.5)];
+    }
+
+    .stat-card {
+        @apply panel p-6 flex justify-between items-center transition-all hover:border-cyber-yellow/40 hover:bg-white/[0.02];
+    }
+
+    .progress-fill {
+        @apply h-full bg-cyber-green rounded-full shadow-neon-green;
+    }
+}
+
+::-webkit-scrollbar {
+    width: 4px;
+}
+
+::-webkit-scrollbar-track {
+    background: theme('colors.cyber.black');
+}
+
+::-webkit-scrollbar-thumb {
+    background: theme('colors.cyber.yellow');
+    border-radius: 2px;
+}

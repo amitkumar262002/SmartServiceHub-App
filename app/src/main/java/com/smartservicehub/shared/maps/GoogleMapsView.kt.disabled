@@ -1,0 +1,448 @@
+package com.smartservicehub.shared.maps
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.GoogleMap
+import com.google.android.gms.maps.MapView
+import com.google.android.gms.maps.OnMapReadyCallback
+import com.google.android.gms.maps.model.*
+import com.smartservicehub.data.models.OrderLocation
+import com.smartservicehub.data.models.ProviderLocation
+import com.smartservicehub.shared.location.LocationTrackingManager
+import kotlinx.coroutines.launch
+
+@Composable
+fun OrderTrackingMap(
+    customerLocation: OrderLocation,
+    providerLocation: ProviderLocation?,
+    onMapReady: (GoogleMap) -> Unit = {},
+    onStreetViewClick: () -> Unit = {}
+) {
+    var mapView: MapView? by remember { null }
+    var googleMap: GoogleMap? by remember { null }
+    
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(250.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF121821))
+    ) {
+        AndroidView(
+            factory = { context ->
+                MapView(context).apply {
+                    onCreate(null)
+                    getMapAsync { map ->
+                        googleMap = map
+                        setupMap(map, customerLocation, providerLocation, onMapReady)
+                    }
+                }.also { mapView = it }
+            },
+            update = { view ->
+                // Handle map updates if needed
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        
+        // Street View button
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp)
+        ) {
+            Button(
+                onClick = onStreetViewClick,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF2196F3),
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "Street View",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+    
+    DisposableEffect(Unit) {
+        onDispose {
+            mapView?.onPause()
+            mapView?.onLowMemory()
+            mapView?.onDestroy()
+        }
+    }
+}
+
+private fun setupMap(
+    googleMap: GoogleMap,
+    customerLocation: OrderLocation,
+    providerLocation: ProviderLocation?,
+    onMapReady: (GoogleMap) -> Unit
+) {
+    // Map settings
+    googleMap.apply {
+        uiSettings.isZoomControlsEnabled = true
+        uiSettings.isZoomGesturesEnabled = true
+        uiSettings.isScrollGesturesEnabled = true
+        uiSettings.isRotateGesturesEnabled = true
+        uiSettings.isMyLocationButtonEnabled = false
+        uiSettings.isMapToolbarEnabled = false
+        uiSettings.isCompassEnabled = false
+        uiSettings.isIndoorLevelPickerEnabled = false
+    }
+    
+    // Add markers
+    val customerLatLng = LatLng(customerLocation.latitude, customerLocation.longitude)
+    
+    // Customer marker
+    googleMap.addMarker(
+        MarkerOptions()
+            .position(customerLatLng)
+            .title("Customer Location")
+            .snippet(customerLocation.address)
+            .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_GREEN))
+            .anchor(0.5f, 1.0f)
+    )
+    
+    // Provider marker (if available)
+    providerLocation?.let { provider ->
+        val providerLatLng = LatLng(provider.latitude, provider.longitude)
+        
+        // Custom car icon for provider
+        googleMap.addMarker(
+            MarkerOptions()
+                .position(providerLatLng)
+                .title("Provider Location")
+                .snippet("On the way")
+                .icon(BitmapDescriptorFactory.fromResource(android.R.drawable.ic_menu_camera, BitmapDescriptorFactory.HUE_ORANGE))
+                .rotation(provider.bearing)
+                .anchor(0.5f, 0.5f)
+        )
+    }
+    
+    // Camera positioning
+    val boundsBuilder = LatLngBounds.Builder()
+    boundsBuilder.include(customerLatLng)
+    
+    providerLocation?.let { provider ->
+        boundsBuilder.include(LatLng(provider.latitude, provider.longitude))
+    }
+    
+    val bounds = boundsBuilder.build()
+    val cameraUpdate = CameraUpdateFactory.newLatLngBounds(bounds, 100) // 100px padding
+    googleMap.moveCamera(cameraUpdate)
+    
+    // Add route line (optional)
+    providerLocation?.let { provider ->
+        val polylineOptions = PolylineOptions()
+            .add(customerLatLng)
+            .add(LatLng(provider.latitude, provider.longitude))
+            .width(8f)
+            .color(Color(0xFFF9A826).hashCode())
+            .geodesic(true)
+        
+        googleMap.addPolyline(polylineOptions)
+    }
+    
+    onMapReady(googleMap)
+}
+
+@Composable
+fun StreetViewModal(
+    location: OrderLocation,
+    onDismiss: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        // Close button
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top
+        ) {
+            Spacer(modifier = Modifier.weight(1f))
+            
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .background(
+                        Color.White.copy(alpha = 0.2f),
+                        RoundedCornerShape(50)
+                    )
+            ) {
+                Icon(
+                    androidx.compose.material.icons.Icons.Default.Close,
+                    contentDescription = "Close",
+                    tint = Color.White
+                )
+            }
+        }
+        
+        // Street View WebView would go here
+        // For now, show a placeholder
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    androidx.compose.material.icons.Icons.Default.Streetview,
+                    contentDescription = "Street View",
+                    tint = Color.White,
+                    modifier = Modifier.size(64.dp)
+                )
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                Text(
+                    text = "Street View",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Text(
+                    text = location.address,
+                    color = Color.White.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun NavigationMap(
+    origin: OrderLocation,
+    destination: OrderLocation,
+    onNavigationComplete: () -> Unit
+) {
+    var mapView: MapView? by remember { null }
+    var googleMap: GoogleMap? by remember { null }
+    
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0B0F14))
+    ) {
+        AndroidView(
+            factory = { context ->
+                MapView(context).apply {
+                    onCreate(null)
+                    getMapAsync { map ->
+                        googleMap = map
+                        setupNavigationMap(map, origin, destination, onNavigationComplete)
+                    }
+                }.also { mapView = it }
+            },
+            update = { view ->
+                // Handle map updates if needed
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+        
+        // Navigation info
+        Card(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp)
+                .fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = Color(0xFF121821)
+            ),
+            shape = RoundedCornerShape(16.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Text(
+                    text = "Navigation",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                
+                Spacer(modifier = Modifier.height(8.dp))
+                
+                Text(
+                    text = "From: ${origin.address}",
+                    color = Color(0xFF9AA0A6),
+                    fontSize = 14.sp
+                )
+                
+                Text(
+                    text = "To: ${destination.address}",
+                    color = Color(0xFF9AA0A6),
+                    fontSize = 14.sp
+                )
+                
+                Spacer(modifier = Modifier.height(16.dp))
+                
+                Button(
+                    onClick = onNavigationComplete,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF27ae60),
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Start Navigation")
+                }
+            }
+        }
+    }
+    
+    DisposableEffect(Unit) {
+        onDispose {
+            mapView?.onPause()
+            mapView?.onLowMemory()
+            mapView?.onDestroy()
+        }
+    }
+}
+
+private fun setupNavigationMap(
+    googleMap: GoogleMap,
+    origin: OrderLocation,
+    destination: OrderLocation,
+    onNavigationComplete: () -> Unit
+) {
+    googleMap.apply {
+        uiSettings.isZoomControlsEnabled = true
+        uiSettings.isZoomGesturesEnabled = true
+        uiSettings.isScrollGesturesEnabled = true
+        uiSettings.isRotateGesturesEnabled = true
+        uiSettings.isMyLocationButtonEnabled = true
+    }
+    
+    val originLatLng = LatLng(origin.latitude, origin.longitude)
+    val destinationLatLng = LatLng(destination.latitude, destination.longitude)
+    
+    // Add markers
+    googleMap.addMarker(
+        MarkerOptions()
+            .position(originLatLng)
+            .title("Start")
+            .snippet(origin.address)
+            .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_GREEN))
+            .anchor(0.5f, 1.0f)
+    )
+    
+    googleMap.addMarker(
+        MarkerOptions()
+            .position(destinationLatLng)
+            .title("Destination")
+            .snippet(destination.address)
+            .icon(BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_RED))
+            .anchor(0.5f, 1.0f)
+    )
+    
+    // Draw route
+    val polylineOptions = PolylineOptions()
+        .add(originLatLng)
+        .add(destinationLatLng)
+        .width(8f)
+        .color(Color(0xFFF9A826).hashCode())
+        .geodesic(true)
+    
+    googleMap.addPolyline(polylineOptions)
+    
+    // Camera positioning
+    val boundsBuilder = LatLngBounds.Builder()
+    boundsBuilder.include(originLatLng)
+    boundsBuilder.include(destinationLatLng)
+    
+    val bounds = boundsBuilder.build()
+    val cameraUpdate = CameraUpdateFactory.newLatLngBounds(bounds, 100)
+    googleMap.moveCamera(cameraUpdate)
+}
+
+@Composable
+fun MapControls(
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    onMyLocation: () -> Unit,
+    onTrafficToggle: () -> Unit,
+    onMapTypeToggle: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        MapControlButton(
+            icon = androidx.compose.material.icons.Icons.Default.Add,
+            onClick = onZoomIn
+        )
+        
+        MapControlButton(
+            icon = androidx.compose.material.icons.Icons.Default.Remove,
+            onClick = onZoomOut
+        )
+        
+        MapControlButton(
+            icon = androidx.compose.material.icons.Icons.Default.MyLocation,
+            onClick = onMyLocation
+        )
+        
+        MapControlButton(
+            icon = androidx.compose.material.icons.Icons.Default.Traffic,
+            onClick = onTrafficToggle
+        )
+        
+        MapControlButton(
+            icon = androidx.compose.material.icons.Icons.Default.Map,
+            onClick = onMapTypeToggle
+        )
+    }
+}
+
+@Composable
+fun MapControlButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .background(
+                Color.White,
+                RoundedCornerShape(50)
+            )
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = Color.Black,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
